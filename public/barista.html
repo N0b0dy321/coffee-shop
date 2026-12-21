@@ -6,6 +6,11 @@
 <title>Little Roast — บาริสต้า</title>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2a1810">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="บาริสต้า">
 </head>
 <body>
 <header><div class="wrap"><h1>Little <span>Roast</span> · บาริสต้า</h1>
@@ -36,7 +41,10 @@ const baht = n => '฿' + Number(n).toLocaleString('th-TH');
 const COLS = [['received', 'รับออเดอร์', 'preparing', 'เริ่มทำ'], ['preparing', 'กำลังทำ', 'ready', 'ทำเสร็จ แจ้งลูกค้า'], ['ready', 'พร้อมรับ', 'done', 'ลูกค้ารับแล้ว']];
 const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
 
-let pin = sessionStorage.getItem('pin') || '', orders = [], fresh = new Set();
+// จำ PIN ไว้ในเครื่องนี้ ไม่ต้องใส่ใหม่ทุกครั้ง (กด ออกจากระบบ เพื่อลบ)
+const PK = 'staffPin';
+const savePin = v => { try { v ? localStorage.setItem(PK, v) : localStorage.removeItem(PK); } catch {} };
+let pin = (() => { try { return localStorage.getItem(PK) || ''; } catch { return ''; } })(), orders = [], fresh = new Set();
 const socket = io();
 
 async function api(url, opt = {}) {
@@ -48,12 +56,12 @@ async function api(url, opt = {}) {
 function login(p) {
   socket.emit('staff:join', p, async ok => {
     if (!ok) { $('lerr').hidden = false; $('login').hidden = false; $('app').hidden = true; return; }
-    pin = p; sessionStorage.setItem('pin', p);
+    pin = p; savePin(p);
     $('login').hidden = true; $('app').hidden = false;
     orders = await api('/api/staff/orders'); render(); loadStock();
   });
 }
-function logout() { pin = ''; sessionStorage.removeItem('pin'); $('app').hidden = true; $('login').hidden = false; }
+function logout() { pin = ''; savePin(''); $('app').hidden = true; $('login').hidden = false; }
 
 function render() {
   const live = orders.filter(o => o.status !== 'cancelled');

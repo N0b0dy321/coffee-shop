@@ -13,7 +13,8 @@ const STAFF_PIN = process.env.STAFF_PIN || '1234'; // เปลี่ยนก�
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-app.use(express.json());
+// เก็บ raw body ไว้ตรวจลายเซ็นของ LINE webhook
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------- Database ----------
@@ -174,6 +175,7 @@ app.post('/api/orders', (req, res) => {
   });
 
   io.to('staff').emit('order:new', order);
+  if (LINE_GROUP_ID) linePush(LINE_GROUP_ID, [orderFlex(order)]);
   res.status(201).json(publicOrder(order));
 });
 
@@ -233,6 +235,102 @@ app.patch('/api/staff/menu/:id', staff, (req, res) => {
   io.emit('menu:changed');
   res.json({ ok: true });
 });
+
+// ---------- LINE: แจ้งออเดอร์ใหม่เข้ากลุ่มพนักงาน + กดเปลี่ยนสถานะในแชท ----------
+// ตั้งค่าใน Railway Variables:
+//   LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET  (จาก LINE Developers Console → Messaging API)
+//   LINE_GROUP_ID  (เชิญบอทเข้ากลุ่ม แล้วบอทจะตอบ Group ID มาให้)
+const LINE_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
+const LINE_SECRET = process.env.LINE_CHANNEL_SECRET || '';
+const LINE_GROUP_ID = process.env.LINE_GROUP_ID || '';
+
+const TYPE_TH = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' };
+const PAY_TH = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+const STATUS_TH = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
+const NEXT = { received: ['preparing', 'เริ่มทำ'], preparing: ['ready', 'ทำเสร็จ'], ready: ['done', 'ลูกค้ารับแล้ว'] };
+
+async function lineCall(kind, body) {
+  if (!LINE_TOKEN) return;
+  try {
+    const r = await fetch('https://api.line.me/v2/bot/message/' + kind, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + LINE_TOKEN },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) console.error('LINE', kind, r.status, await r.text());
+  } catch (e) { console.error('LINE', kind, e.message); }
+}
+const linePush = (to, messages) => lineCall('push', { to, messages });
+const lineReply = (replyToken, messages) => lineCall('reply', { replyToken, messages });
+const lineText = text => ({ type: 'text', text });
+
+// การ์ดออเดอร์ในแชท พร้อมปุ่มขั้นถัดไป
+function orderFlex(o) {
+  const next = NEXT[o.status];
+  const t = (text, extra = {}) => ({ type: 'text', text: String(text).slice(0, 1000), wrap: true, ...extra });
+  return {
+    type: 'flex',
+    altText: `${o.queue_no} · ${o.customer_name} · ฿${o.total} · ${STATUS_TH[o.status]}`,
+    contents: {
+      type: 'bubble', size: 'kilo',
+      header: { type: 'box', layout: 'vertical', backgroundColor: '#2a1810', paddingAll: '14px', contents: [
+        t(`${o.queue_no} · ${o.customer_name}`, { color: '#ffffff', weight: 'bold', size: 'lg' }),
+        t(`${TYPE_TH[o.order_type]} · ${PAY_TH[o.payment_method]} · ฿${o.total}${o.paid ? ' · จ่ายแล้ว' : ''}`, { color: '#ffb48a', size: 'sm' }),
+      ] },
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
+        ...o.items.map(i => t(`${i.qty}× ${i.name}${i.options_text ? '\n' + i.options_text : ''}`, { size: 'sm' })),
+        ...(o.note ? [t('หมายเหตุ: ' + o.note, { size: 'xs', color: '#888888' })] : []),
+        t('สถานะ: ' + STATUS_TH[o.status], { size: 'sm', weight: 'bold', color: o.status === 'ready' ? '#ff6f2c' : '#555555' }),
+      ] },
+      ...(next ? { footer: { type: 'box', layout: 'vertical', contents: [{
+        type: 'button', style: 'primary', color: '#ff6f2c', height: 'md',
+        action: { type: 'postback', label: next[1], data: `id=${o.id}&to=${next[0]}`, displayText: `${o.queue_no}: ${next[1]}` },
+      }] } } : {}),
+    },
+  };
+}
+
+app.post('/line/webhook', (req, res) => {
+  if (!LINE_SECRET) return res.status(404).end();
+  const want = crypto.createHmac('sha256', LINE_SECRET).update(req.rawBody || Buffer.alloc(0)).digest();
+  const got = Buffer.from(req.get('x-line-signature') || '', 'base64');
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return res.status(401).end();
+  res.json({ ok: true }); // ตอบ LINE ทันที แล้วค่อยทำงานต่อ
+  for (const ev of req.body?.events || []) handleLineEvent(ev);
+});
+
+function handleLineEvent(ev) {
+  const gid = ev.source?.groupId;
+  const tellId = () => lineReply(ev.replyToken, [lineText(
+    `Group ID ของกลุ่มนี้คือ\n${gid}\n\nเอาไปใส่ตัวแปร LINE_GROUP_ID ใน Railway แล้วออเดอร์ใหม่จะเด้งเข้ากลุ่มนี้`)]);
+
+  if (ev.type === 'join' && gid) return tellId();
+  if (ev.type === 'message' && ev.message?.type === 'text' && gid) {
+    const msg = ev.message.text.trim().toLowerCase();
+    if (msg === 'groupid') return tellId();
+    if (msg === 'คิว' && gid === LINE_GROUP_ID) {
+      const act = db.prepare(`SELECT id FROM orders WHERE status IN ('received','preparing','ready')
+        AND date(created_at) = date('now','localtime') ORDER BY id LIMIT 5`).all();
+      if (!act.length) return lineReply(ev.replyToken, [lineText('ตอนนี้ไม่มีออเดอร์ค้าง ☕')]);
+      return lineReply(ev.replyToken, act.map(r => orderFlex(getOrder('id', r.id))));
+    }
+    return;
+  }
+  if (ev.type === 'postback') {
+    if (!LINE_GROUP_ID || gid !== LINE_GROUP_ID) return; // กดได้เฉพาะในกลุ่มพนักงาน
+    const p = new URLSearchParams(ev.postback?.data || '');
+    const o = getOrder('id', Number(p.get('id')));
+    const to = p.get('to');
+    if (!o) return;
+    if (NEXT[o.status]?.[0] !== to) {
+      return lineReply(ev.replyToken, [lineText(`${o.queue_no} ตอนนี้สถานะ "${STATUS_TH[o.status]}" อยู่แล้ว`)]);
+    }
+    db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, o.id);
+    const u = getOrder('id', o.id);
+    emitUpdate(u); // หน้าเว็บบาริสต้าและลูกค้าอัปเดตตาม
+    return lineReply(ev.replyToken, [orderFlex(u)]);
+  }
+}
 
 // ---------- Real-time ----------
 io.on('connection', socket => {
