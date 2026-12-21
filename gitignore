@@ -1,0 +1,4 @@
+node_modules/
+coffee.db
+coffee.db-*
+.env

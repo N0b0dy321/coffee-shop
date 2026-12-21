@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Roast — สั่งกาแฟ</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap"><h1>Little <span>Roast</span></h1>
+<nav><a href="#order" id="t-order">สั่งกาแฟ</a><a href="#track" id="t-track">ออเดอร์ของฉัน</a></nav></div></header>
+
+<section id="v-order">
+  <div class="hero"><div class="wrap"><h2>เลือกแก้วโปรดของคุณ</h2><p>ปรับได้ทุกอย่าง ทั้งขนาด ความหวาน นม และช็อต — สั่งแล้วรอรับหน้าร้าน</p></div></div>
+  <div class="wrap shop">
+    <div><div class="cats" id="cats"></div><div class="menu" id="menu"><p class="note">กำลังโหลดเมนู…</p></div></div>
+    <aside class="cart"><h3>ตะกร้า</h3><div id="cart"></div>
+      <div class="tot"><span>รวม</span><span id="total">฿0</span></div>
+      <form class="f" id="ckf">
+        <label for="cname">ชื่อสำหรับเรียกรับ (ไม่บังคับ)</label><input id="cname" maxlength="40" autocomplete="off" placeholder="เช่น บอน">
+        <label>รับแบบ</label><div class="seg" id="mode"><button type="button" data-v="dine_in">ทานที่ร้าน</button><button type="button" data-v="takeaway">กลับบ้าน</button></div>
+        <label>ชำระเงิน</label><div class="seg" id="pay"><button type="button" data-v="promptpay">พร้อมเพย์</button><button type="button" data-v="cash">เงินสด</button></div>
+        <label for="note">หมายเหตุ (ถ้ามี)</label><input id="note" maxlength="200" autocomplete="off" placeholder="เช่น แยกน้ำแข็ง">
+        <p class="err" id="err" hidden></p>
+        <button class="go" id="place" type="submit">ยืนยันการสั่ง</button>
+      </form>
+    </aside>
+  </div>
+</section>
+
+<section id="v-track" hidden><div class="wrap tk" id="track"></div></section>
+
+<div class="dlg" id="dlg" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <h3 id="dt"></h3><p class="note" id="dd"></p><div id="opts"></div>
+  <div class="row"><button class="ghost" id="dx" type="button">ยกเลิก</button><button class="go" id="dadd" type="button">ใส่ตะกร้า</button></div>
+</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const baht = n => '฿' + Number(n).toLocaleString('th-TH');
+const GL = { size: 'ขนาด', temp: 'แบบ', sweet: 'ความหวาน', milk: 'นม', shot: 'ช็อตเพิ่ม' };
+const ST = ['received', 'preparing', 'ready', 'done'];
+const STL = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
+const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' };
+const COL = { 'กาแฟ': '#6b3a1f', 'ไม่ใช่กาแฟ': '#e8843c', 'เบเกอรี่': '#d99a4a' };
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+
+let MENU = [], OPTS = [], cat = 'ทั้งหมด';
+let cart = load('cart', []), mine = load('myOrders', []);
+let mode = 'dine_in', pay = 'promptpay', orders = {};
+const socket = io();
+
+const optsOf = g => OPTS.filter(o => o.grp === g);
+const priceOf = (m, sel) => m.base_price + m.groups.reduce((s, g) => s + (OPTS.find(o => o.id === sel[g])?.extra_price || 0), 0);
+const textOf = (m, sel) => m.groups.map(g => OPTS.find(o => o.id === sel[g])?.name).join(' · ');
+
+function cup(m) {
+  const c = COL[m.category] || '#6b3a1f';
+  if (!m.is_drink) return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#f6e3c6"/><ellipse cx="80" cy="88" rx="56" ry="9" fill="#0001"/><path d="M30 78q50-70 100 0q-50-14-100 0z" fill="${c}"/></svg>`;
+  return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#f3e6d8"/><ellipse cx="80" cy="96" rx="44" ry="7" fill="#0001"/><path d="M50 40h60l-6 52H56z" fill="#fff" stroke="#d4bfae"/><path d="M110 50q16 0 14 14t-16 12" fill="none" stroke="#d4bfae" stroke-width="5"/><ellipse cx="80" cy="42" rx="29" ry="6" fill="${m.has_milk ? '#f2e2cf' : c}"/>${m.has_milk ? `<path d="M72 42q8-6 16 0q-8 5-16 0" fill="${c}"/>` : ''}<path d="M68 30q4-8 0-14M82 28q4-8 0-14M94 30q4-8 0-14" stroke="#b89c88" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
+}
+
+async function loadMenu() {
+  try {
+    const r = await fetch('/api/menu'); const d = await r.json();
+    MENU = d.items; OPTS = d.options; renderMenu(); renderCart();
+  } catch { $('menu').innerHTML = '<p class="err">โหลดเมนูไม่ได้ ลองรีเฟรชอีกครั้ง</p>'; }
+}
+function renderMenu() {
+  const cats = ['ทั้งหมด', ...new Set(MENU.map(m => m.category))];
+  $('cats').innerHTML = cats.map(c => `<button type="button" data-c="${esc(c)}" class="${c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
+  $('menu').innerHTML = MENU.filter(m => cat === 'ทั้งหมด' || m.category === cat).map(m => `
+    <button type="button" class="item" data-id="${esc(m.id)}" ${m.is_available ? '' : 'disabled'}>${cup(m)}
+      <b>${esc(m.name)}</b><small>${esc(m.description)}</small>
+      <span class="pr">${m.is_available ? baht(m.base_price) : 'หมด'}<span class="plus" aria-hidden="true">+</span></span></button>`).join('');
+}
+
+let cur = null, sel = {};
+function openItem(id) {
+  cur = MENU.find(m => m.id === id); sel = {};
+  cur.groups.forEach(g => { const os = optsOf(g); sel[g] = (os.find(o => o.is_default) || os[0]).id; });
+  $('dt').textContent = cur.name; $('dd').textContent = cur.description;
+  drawOpts(); $('dlg').hidden = false; $('dadd').focus();
+}
+function drawOpts() {
+  $('opts').innerHTML = cur.groups.length ? cur.groups.map(g => `<div class="opt"><span>${GL[g]}</span><div class="seg">${optsOf(g).map(o =>
+    `<button type="button" data-g="${g}" data-o="${o.id}" class="${sel[g] === o.id ? 'on' : ''}">${esc(o.name)}${o.extra_price ? ' +' + o.extra_price : ''}</button>`).join('')}</div></div>`).join('')
+    : '<p class="note">พร้อมเสิร์ฟ อุ่นให้ได้ที่หน้าร้าน</p>';
+  $('dadd').textContent = `ใส่ตะกร้า · ${baht(priceOf(cur, sel))}`;
+}
+function addCur() {
+  const key = cur.id + JSON.stringify(sel), ex = cart.find(c => c.key === key);
+  ex ? ex.qty++ : cart.push({ key, menu_item_id: cur.id, options: { ...sel }, qty: 1 });
+  $('dlg').hidden = true; store('cart', cart); renderCart(); toast(`เพิ่ม ${cur.name} แล้ว`);
+}
+function renderCart() {
+  cart = cart.filter(c => MENU.some(m => m.id === c.menu_item_id));
+  let total = 0;
+  $('cart').innerHTML = cart.length ? cart.map((c, i) => {
+    const m = MENU.find(x => x.id === c.menu_item_id), p = priceOf(m, c.options) * c.qty; total += p;
+    return `<div class="ci"><span>${esc(m.name)} · ${baht(p)}</span><div class="qty"><button type="button" data-q="-1" data-i="${i}" aria-label="ลด">−</button><b>${c.qty}</b><button type="button" data-q="1" data-i="${i}" aria-label="เพิ่ม">+</button></div><small>${esc(textOf(m, c.options))}</small></div>`;
+  }).join('') : '<div class="empty">ยังไม่มีรายการ — แตะเมนูเพื่อเริ่มสั่ง</div>';
+  $('total').textContent = baht(total);
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.v === mode));
+  document.querySelectorAll('#pay button').forEach(b => b.classList.toggle('on', b.dataset.v === pay));
+}
+async function place(e) {
+  e.preventDefault(); $('err').hidden = true;
+  if (!cart.length) { toast('ยังไม่มีรายการ — เลือกเมนูก่อนนะ'); return; }
+  $('place').disabled = true;
+  try {
+    const r = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer_name: $('cname').value.trim() || 'ลูกค้า', order_type: mode, payment_method: pay, note: $('note').value,
+        items: cart.map(c => ({ menu_item_id: c.menu_item_id, qty: c.qty, options: c.options })) }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'สั่งไม่สำเร็จ');
+    orders[d.token] = d; mine.unshift(d.token); mine = mine.slice(0, 10);
+    store('myOrders', mine); cart = []; store('cart', cart);
+    $('cname').value = ''; $('note').value = '';
+    socket.emit('track', [d.token]); toast(`สั่งสำเร็จ! คิว ${d.queue_no}`); location.hash = 'track';
+  } catch (er) { $('err').textContent = er.message; $('err').hidden = false; loadMenu(); }
+  $('place').disabled = false; renderCart();
+}
+
+async function loadMine() {
+  await Promise.all(mine.map(async t => { try { const r = await fetch('/api/orders/' + t); if (r.ok) orders[t] = await r.json(); } catch {} }));
+  renderTrack();
+}
+function renderTrack() {
+  const list = mine.map(t => orders[t]).filter(Boolean);
+  $('track').innerHTML = list.length ? list.map(o => {
+    const si = ST.indexOf(o.status);
+    return `<div class="oc"><div class="hd"><div><span class="note">คิวของคุณ</span><div class="no">${esc(o.queue_no)}</div></div>
+      <div style="text-align:right"><b>${baht(o.total)}</b><div class="note">${esc(o.customer_name)} · ${TYPE[o.order_type]} · ${esc(o.created_at.slice(11, 16))} น.</div></div></div>
+      ${o.status === 'cancelled' ? '<p class="err">ออเดอร์นี้ถูกยกเลิก</p>' : `
+      <div class="steps">${ST.map((s, i) => `<div class="${i <= si ? 'on' : ''}"></div>`).join('')}</div>
+      <div class="sl">${ST.map(s => `<span class="${s === o.status ? 'on' : ''}">${STL[s]}</span>`).join('')}</div>`}
+      <ul>${o.items.map(c => `<li>${c.qty}× ${esc(c.name)}${c.options_text ? ' — ' + esc(c.options_text) : ''}</li>`).join('')}</ul>
+      ${o.payment_method === 'promptpay' && !o.paid && o.status !== 'cancelled' ? `<div class="qr" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+        <img src="/api/orders/${esc(o.token)}/qr" width="140" height="140" alt="QR ชำระเงิน (จำลอง)" style="border-radius:8px;background:#fff">
+        <div style="flex:1;min-width:160px"><b>สแกนจ่ายพร้อมเพย์ ${baht(o.total)}</b>
+          <div class="note">QR จำลองสำหรับทดสอบ — ยังไม่มีการตัดเงินจริง</div>
+          <button type="button" class="go" data-pay="${esc(o.token)}">จำลองว่าจ่ายแล้ว</button></div></div>` : ''}
+      ${o.paid ? '<p class="note">ชำระเงินแล้ว ✓</p>' : ''}
+      ${o.status === 'ready' ? '<p class="ready">เครื่องดื่มพร้อมแล้ว! มารับที่เคาน์เตอร์ได้เลย</p>' : ''}</div>`;
+  }).join('') : '<div class="oc"><b>ยังไม่มีออเดอร์</b><p class="note">สั่งจากหน้า "สั่งกาแฟ" แล้วสถานะจะขึ้นที่นี่แบบเรียลไทม์</p></div>';
+}
+
+function route() {
+  const v = location.hash === '#track' ? 'track' : 'order';
+  for (const k of ['order', 'track']) { $('v-' + k).hidden = k !== v; $('t-' + k).classList.toggle('on', k === v); }
+  if (v === 'track') renderTrack();
+}
+let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 2500); }
+
+socket.on('connect', () => socket.emit('track', mine));
+socket.on('order:update', o => {
+  const was = orders[o.token]?.status; orders[o.token] = o; renderTrack();
+  if (o.status === 'ready' && was !== 'ready') { toast(`คิว ${o.queue_no} พร้อมรับแล้ว!`); navigator.vibrate?.(300); }
+});
+socket.on('menu:changed', loadMenu);
+
+$('cats').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cat = b.dataset.c; renderMenu(); } });
+$('menu').addEventListener('click', e => { const b = e.target.closest('.item'); if (b && !b.disabled) openItem(b.dataset.id); });
+$('opts').addEventListener('click', e => { const b = e.target.closest('button[data-g]'); if (b) { sel[b.dataset.g] = +b.dataset.o; drawOpts(); } });
+$('dx').addEventListener('click', () => $('dlg').hidden = true);
+$('dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('dlg').hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('dlg').hidden = true; });
+$('dadd').addEventListener('click', addCur);
+$('cart').addEventListener('click', e => {
+  const b = e.target.closest('button[data-q]'); if (!b) return;
+  const i = +b.dataset.i; cart[i].qty += +b.dataset.q; if (cart[i].qty < 1) cart.splice(i, 1);
+  store('cart', cart); renderCart();
+});
+$('mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { mode = b.dataset.v; renderCart(); } });
+$('pay').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pay = b.dataset.v; renderCart(); } });
+$('cname').addEventListener('input', renderCart);
+$('ckf').addEventListener('submit', place);
+$('track').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-pay]'); if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await fetch(`/api/orders/${b.dataset.pay}/mock-pay`, { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    orders[d.token] = d; renderTrack(); toast('ชำระเงินสำเร็จ (จำลอง)');
+  } catch (er) { b.disabled = false; toast(er.message || 'ชำระเงินไม่สำเร็จ'); }
+});
+addEventListener('hashchange', route);
+
+route(); loadMenu(); loadMine();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Roast — บาริสต้า</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap"><h1>Little <span>Roast</span> · บาริสต้า</h1>
+<nav><a href="#" id="logout">ออกจากระบบ</a></nav></div></header>
+
+<form class="login" id="login" hidden>
+  <h2>เข้าสู่ระบบพนักงาน</h2>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN">
+  <p class="err" id="lerr" hidden>PIN ไม่ถูกต้อง</p>
+  <button class="go" type="submit">เข้าสู่ระบบ</button>
+</form>
+
+<main id="app" hidden>
+  <div class="wrap">
+    <div class="stat" id="stat"></div>
+    <div class="kb" id="board"></div>
+    <h3>เปิด/ปิดเมนู (ของหมด)</h3>
+    <div class="stock" id="stock"></div>
+  </div>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const baht = n => '฿' + Number(n).toLocaleString('th-TH');
+const COLS = [['received', 'รับออเดอร์', 'preparing', 'เริ่มทำ'], ['preparing', 'กำลังทำ', 'ready', 'ทำเสร็จ แจ้งลูกค้า'], ['ready', 'พร้อมรับ', 'done', 'ลูกค้ารับแล้ว']];
+const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+
+let pin = sessionStorage.getItem('pin') || '', orders = [], fresh = new Set();
+const socket = io();
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin, ...(opt.headers || {}) } });
+  if (r.status === 401) { logout(); throw new Error('unauthorized'); }
+  return r.json();
+}
+
+function login(p) {
+  socket.emit('staff:join', p, async ok => {
+    if (!ok) { $('lerr').hidden = false; $('login').hidden = false; $('app').hidden = true; return; }
+    pin = p; sessionStorage.setItem('pin', p);
+    $('login').hidden = true; $('app').hidden = false;
+    orders = await api('/api/staff/orders'); render(); loadStock();
+  });
+}
+function logout() { pin = ''; sessionStorage.removeItem('pin'); $('app').hidden = true; $('login').hidden = false; }
+
+function render() {
+  const live = orders.filter(o => o.status !== 'cancelled');
+  $('stat').innerHTML = [
+    ['ออเดอร์วันนี้', live.length],
+    ['ยอดขาย', baht(live.reduce((s, o) => s + o.total, 0))],
+    ['รอทำ', live.filter(o => ['received', 'preparing'].includes(o.status)).length],
+    ['ยังไม่จ่าย', live.filter(o => !o.paid).length],
+  ].map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('');
+  $('board').innerHTML = COLS.map(([st, label, next, btn]) => {
+    const list = orders.filter(o => o.status === st);
+    return `<div class="col"><h3>${label} <em>${list.length}</em></h3>${list.map(o => `
+      <div class="tkt ${fresh.has(o.id) ? 'new' : ''}">
+        <div class="hd"><span>${esc(o.queue_no)} · ${esc(o.customer_name)}</span><span>${esc(o.created_at.slice(11, 16))}</span></div>
+        <ul>${o.items.map(c => `<li><b>${c.qty}×</b> ${esc(c.name)}${c.options_text ? `<br><small>${esc(c.options_text)}</small>` : ''}</li>`).join('')}</ul>
+        ${o.note ? `<small>หมายเหตุ: ${esc(o.note)}</small><br>` : ''}
+        <small>${TYPE[o.order_type]} · ${PAY[o.payment_method]} · ${baht(o.total)} · ${o.paid ? 'จ่ายแล้ว ✓' : 'ยังไม่จ่าย'}</small>
+        <div class="acts">
+          <button type="button" data-id="${o.id}" data-st="${next}">${btn} →</button>
+          ${o.paid ? '' : `<button type="button" class="ghost" data-id="${o.id}" data-paid="1">รับเงิน</button>`}
+          ${st === 'received' ? `<button type="button" class="ghost" data-id="${o.id}" data-st="cancelled">ยกเลิก</button>` : ''}
+        </div>
+      </div>`).join('') || '<p class="note">ว่าง</p>'}</div>`;
+  }).join('');
+}
+
+async function loadStock() {
+  const { items } = await (await fetch('/api/menu')).json();
+  $('stock').innerHTML = items.map(m => `<label><input type="checkbox" data-m="${esc(m.id)}" ${m.is_available ? 'checked' : ''}> ${esc(m.name)}</label>`).join('');
+}
+
+function beep() {
+  try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.value = .15;
+    o.start(); o.stop(a.currentTime + .25); } catch {}
+}
+function upsert(o) { const i = orders.findIndex(x => x.id === o.id); i < 0 ? orders.push(o) : orders[i] = o; render(); }
+
+socket.on('connect', () => { if (pin) login(pin); });
+socket.on('order:new', o => { fresh.add(o.id); upsert(o); beep(); setTimeout(() => { fresh.delete(o.id); }, 4000); });
+socket.on('order:update', upsert);
+socket.on('menu:changed', () => { if (pin) loadStock(); });
+
+$('login').addEventListener('submit', e => { e.preventDefault(); $('lerr').hidden = true; login($('pin').value); $('pin').value = ''; });
+$('logout').addEventListener('click', e => { e.preventDefault(); logout(); });
+$('board').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  if (b.dataset.st === 'cancelled' && !window.confirm('ยกเลิกออเดอร์นี้?')) return;
+  const body = b.dataset.paid ? { paid: true } : { status: b.dataset.st };
+  b.disabled = true;
+  try { upsert(await api('/api/staff/orders/' + b.dataset.id, { method: 'PATCH', body: JSON.stringify(body) })); } catch { b.disabled = false; }
+});
+$('stock').addEventListener('change', e => {
+  const c = e.target.closest('input[data-m]');
+  if (c) api('/api/staff/menu/' + c.dataset.m, { method: 'PATCH', body: JSON.stringify({ is_available: c.checked }) });
+});
+
+if (!pin) $('login').hidden = false;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "coffee-shop",
+  "version": "1.0.0",
+  "description": "ระบบร้านกาแฟ: หน้าสั่งกาแฟสำหรับลูกค้า + หน้าบาริสต้าแบบเรียลไทม์",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
