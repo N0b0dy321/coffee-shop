@@ -6,6 +6,8 @@
 <title>Little Roast — สั่งกาแฟ</title>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
 <header><div class="wrap"><h1>Little <span>Roast</span></h1>
@@ -20,12 +22,13 @@
       <div class="tot"><span>รวม</span><span id="total">฿0</span></div>
       <form class="f" id="ckf">
         <label for="cname">ชื่อสำหรับเรียกรับ (ไม่บังคับ)</label><input id="cname" maxlength="40" autocomplete="off" placeholder="เช่น บอน">
-        <label>รับแบบ</label><div class="seg" id="mode"><button type="button" data-v="dine_in">ทานที่ร้าน</button><button type="button" data-v="takeaway">กลับบ้าน</button><button type="button" data-v="delivery">เดลิเวอรี่</button></div>
+        <label>รับแบบ</label><div class="seg" id="mode"><button type="button" data-v="dine_in">ทานที่ร้าน</button><button type="button" data-v="takeaway">กลับบ้าน</button><button type="button" data-v="delivery" id="dlvBtn" hidden>เดลิเวอรี่</button></div>
         <fieldset class="dlv" id="dlv" hidden>
-          <label for="dzone">โซนจัดส่ง</label><select id="dzone"></select>
-          <label for="daddr">ที่อยู่จัดส่ง</label><textarea id="daddr" rows="3" maxlength="300" placeholder="บ้านเลขที่ ซอย ถนน จุดสังเกต"></textarea>
-          <button type="button" class="ghost" id="dgeo">ใช้ตำแหน่งปัจจุบัน (ช่วยไรเดอร์หาง่ายขึ้น)</button>
-          <p class="note" id="dgeoMsg" hidden></p>
+          <label>ปักหมุดจุดส่ง</label>
+          <div id="dmap" class="dmap" role="application" aria-label="แผนที่สำหรับปักหมุดจุดส่ง"></div>
+          <button type="button" class="ghost" id="dgeo">ใช้ตำแหน่งปัจจุบัน</button>
+          <p class="note dkm" id="dgeoMsg">แตะบนแผนที่ หรือลากหมุดไปที่จุดส่ง</p>
+          <label for="daddr">ที่อยู่ / จุดสังเกต</label><textarea id="daddr" rows="3" maxlength="300" placeholder="บ้านเลขที่ ซอย ชั้น ห้อง จุดสังเกต"></textarea>
           <label for="dphone">เบอร์โทร</label><input id="dphone" type="tel" inputmode="tel" maxlength="12" autocomplete="tel" placeholder="08xxxxxxxx">
         </fieldset>
         <label>ชำระเงิน</label><div class="seg" id="pay"><button type="button" data-v="promptpay">พร้อมเพย์</button><button type="button" data-v="cash" id="cashBtn">เงินสด</button></div>
@@ -63,7 +66,8 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } cat
 
 let MENU = [], OPTS = [], cat = 'ทั้งหมด';
 let cart = load('cart', []), mine = load('myOrders', []);
-let mode = 'dine_in', pay = 'promptpay', orders = {}, ZONES = [], geo = null;
+let mode = 'dine_in', pay = 'promptpay', orders = {}, DLV = { enabled: false }, geo = load('dlvInfo', {}).geo || null;
+let map = null, pinMk = null;
 const socket = io();
 
 const optsOf = g => OPTS.filter(o => o.grp === g);
@@ -79,7 +83,9 @@ function cup(m) {
 async function loadMenu() {
   try {
     const r = await fetch('/api/menu'); const d = await r.json();
-    MENU = d.items; OPTS = d.options; ZONES = d.zones || []; renderZones(); renderMenu(); renderCart();
+    MENU = d.items; OPTS = d.options; DLV = d.delivery || { enabled: false };
+    $('dlvBtn').hidden = !DLV.enabled; if (!DLV.enabled && mode === 'delivery') mode = 'dine_in';
+    renderMenu(); renderCart();
   } catch { $('menu').innerHTML = '<p class="err">โหลดเมนูไม่ได้ ลองรีเฟรชอีกครั้ง</p>'; }
 }
 function renderMenu() {
@@ -116,12 +122,13 @@ function renderCart() {
     const m = MENU.find(x => x.id === c.menu_item_id), p = priceOf(m, c.options) * c.qty; total += p;
     return `<div class="ci"><span>${esc(m.name)} · ${baht(p)}</span><div class="qty"><button type="button" data-q="-1" data-i="${i}" aria-label="ลด">−</button><b>${c.qty}</b><button type="button" data-q="1" data-i="${i}" aria-label="เพิ่ม">+</button></div><small>${esc(textOf(m, c.options))}</small></div>`;
   }).join('') : '<div class="empty">ยังไม่มีรายการ — แตะเมนูเพื่อเริ่มสั่ง</div>';
-  const zone = mode === 'delivery' ? ZONES.find(z => z.id === +$('dzone').value) : null;
+  const q = mode === 'delivery' ? quote() : null;
   $('feeRow').hidden = mode !== 'delivery';
-  $('fee').textContent = zone ? baht(zone.fee) : '—';
-  $('feeZone').textContent = zone ? '(' + zone.name + ')' : '';
-  $('total').textContent = baht(total + (zone ? zone.fee : 0));
+  $('fee').textContent = q && q.ok ? baht(q.fee) : '—';
+  $('feeZone').textContent = q ? '(' + q.km + ' กม.)' : '';
+  $('total').textContent = baht(total + (q && q.ok ? q.fee : 0));
   $('dlv').hidden = mode !== 'delivery';
+  if (mode === 'delivery') ensureMap();
   $('cashBtn').textContent = mode === 'delivery' ? 'เก็บเงินปลายทาง' : 'เงินสด';
   document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.v === mode));
   document.querySelectorAll('#pay button').forEach(b => b.classList.toggle('on', b.dataset.v === pay));
@@ -131,16 +138,18 @@ async function place(e) {
   if (!cart.length) { toast('ยังไม่มีรายการ — เลือกเมนูก่อนนะ'); return; }
   const err = m => { $('err').textContent = m; $('err').hidden = false; };
   if (mode === 'delivery') {
-    if (!$('dzone').value) return err('กรุณาเลือกโซนจัดส่ง');
+    const q = quote();
+    if (!q) return err('กรุณาปักหมุดจุดส่งบนแผนที่');
+    if (!q.ok) return err(`ไกลเกินระยะส่ง (${q.km} กม. ส่งได้ไม่เกิน ${DLV.max_km} กม.)`);
     if ($('daddr').value.trim().length < 5) { $('daddr').focus(); return err('กรุณาใส่ที่อยู่จัดส่ง'); }
     if (!/^0\d{8,9}$/.test($('dphone').value.replace(/\D/g, ''))) { $('dphone').focus(); return err('กรุณาใส่เบอร์โทรให้ถูกต้อง'); }
-    store('dlvInfo', { zone: $('dzone').value, addr: $('daddr').value, phone: $('dphone').value });
+    store('dlvInfo', { geo, addr: $('daddr').value, phone: $('dphone').value });
   }
   $('place').disabled = true;
   try {
     const r = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ customer_name: $('cname').value.trim() || 'ลูกค้า', order_type: mode, payment_method: pay, note: $('note').value,
-        ...(mode === 'delivery' ? { zone_id: +$('dzone').value, address: $('daddr').value, phone: $('dphone').value, lat: geo?.lat, lng: geo?.lng } : {}),
+        ...(mode === 'delivery' ? { address: $('daddr').value, phone: $('dphone').value, lat: geo?.lat, lng: geo?.lng } : {}),
         items: cart.map(c => ({ menu_item_id: c.menu_item_id, qty: c.qty, options: c.options })) }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'สั่งไม่สำเร็จ');
@@ -171,7 +180,7 @@ function renderTrack() {
         <div style="flex:1;min-width:160px"><b>สแกนจ่ายพร้อมเพย์ ${baht(o.total)}</b>
           <div class="note">QR จำลองสำหรับทดสอบ — ยังไม่มีการตัดเงินจริง</div>
           <button type="button" class="go" data-pay="${esc(o.token)}">จำลองว่าจ่ายแล้ว</button></div></div>` : ''}
-      ${o.order_type === 'delivery' ? `<p class="note">ส่งที่: ${esc(o.address)} (${esc(o.zone_name)}) · โทร ${esc(o.phone)}<br>ค่าสินค้า ${baht(o.subtotal ?? o.total)} + ค่าส่ง ${baht(o.delivery_fee || 0)}${o.payment_method === 'cash' && !o.paid ? ' · เตรียมเงินสด ' + baht(o.total) + ' ให้ไรเดอร์' : ''}</p>` : ''}
+      ${o.order_type === 'delivery' ? `<p class="note">ส่งที่: ${esc(o.address)} (${esc(o.distance_km)} กม.) · โทร ${esc(o.phone)}<br>ค่าสินค้า ${baht(o.subtotal ?? o.total)} + ค่าส่ง ${baht(o.delivery_fee || 0)}${o.payment_method === 'cash' && !o.paid ? ' · เตรียมเงินสด ' + baht(o.total) + ' ให้ไรเดอร์' : ''}</p>` : ''}
       ${o.paid ? '<p class="note">ชำระเงินแล้ว ✓</p>' : ''}
       ${o.status === 'ready' && o.order_type !== 'delivery' ? '<p class="ready">เครื่องดื่มพร้อมแล้ว! มารับที่เคาน์เตอร์ได้เลย</p>' : ''}
       ${o.status === 'ready' && o.order_type === 'delivery' ? '<p class="ready">ทำเสร็จแล้ว รอไรเดอร์ออกไปส่ง</p>' : ''}
@@ -220,21 +229,52 @@ $('track').addEventListener('click', async e => {
     orders[d.token] = d; renderTrack(); toast('ชำระเงินสำเร็จ (จำลอง)');
   } catch (er) { b.disabled = false; toast(er.message || 'ชำระเงินไม่สำเร็จ'); }
 });
-function renderZones() {
-  const keep = $('dzone').value || load('dlvInfo', {}).zone || '';
-  $('dzone').innerHTML = '<option value="">— เลือกโซน —</option>' + ZONES.map(z =>
-    `<option value="${z.id}">${esc(z.name)}${z.description ? ' · ' + esc(z.description) : ''} · ค่าส่ง ${baht(z.fee)}</option>`).join('');
-  if (ZONES.some(z => String(z.id) === String(keep))) $('dzone').value = keep;
+// ---------- ค่าส่งตามระยะทาง (สูตรเดียวกับเซิร์ฟเวอร์ ไว้แสดงก่อนสั่ง) ----------
+function distanceKm(lat, lng) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(lat - DLV.shop.lat), dLng = rad(lng - DLV.shop.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(DLV.shop.lat)) * Math.cos(rad(lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)) * DLV.road_factor * 10) / 10;
+}
+function quote() {
+  if (!geo || !DLV.enabled) return null;
+  const km = distanceKm(geo.lat, geo.lng);
+  const fee = km <= DLV.base_km ? DLV.base_fee : DLV.base_fee + Math.ceil(km - DLV.base_km) * DLV.per_km;
+  return { km, fee, ok: km <= DLV.max_km };
+}
+function setPin(lat, lng, pan) {
+  geo = { lat, lng };
+  if (map) {
+    if (!pinMk) {
+      pinMk = L.marker([lat, lng], { draggable: true, title: 'จุดส่ง' }).addTo(map);
+      pinMk.on('dragend', () => { const p = pinMk.getLatLng(); setPin(p.lat, p.lng); });
+    } else pinMk.setLatLng([lat, lng]);
+    if (pan) map.setView([lat, lng], 16);
+  }
+  const q = quote(), m = $('dgeoMsg');
+  m.textContent = q.ok ? `ห่างร้านประมาณ ${q.km} กม. · ค่าส่ง ${baht(q.fee)}` : `ไกลเกินระยะส่ง (${q.km} กม. ส่งได้ไม่เกิน ${DLV.max_km} กม.)`;
+  m.classList.toggle('bad', !q.ok);
+  renderCart();
+}
+function ensureMap() {
+  if (map || !window.L || !DLV.enabled) { if (map) setTimeout(() => map.invalidateSize(), 50); return; }
+  const shop = [DLV.shop.lat, DLV.shop.lng];
+  map = L.map('dmap', { scrollWheelZoom: false }).setView(geo ? [geo.lat, geo.lng] : shop, 14);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  L.circle(shop, { radius: DLV.max_km / DLV.road_factor * 1000, color: '#ff6f2c', weight: 1, dashArray: '6 6', fillOpacity: .04 }).addTo(map);
+  L.circleMarker(shop, { radius: 9, color: '#fff', weight: 3, fillColor: '#2a1810', fillOpacity: 1 }).addTo(map).bindTooltip('ร้าน', { permanent: true, direction: 'top', offset: [0, -8] });
+  map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
+  if (geo) setPin(geo.lat, geo.lng);
+  setTimeout(() => map.invalidateSize(), 50);
 }
 { const d = load('dlvInfo', {}); if (d.addr) $('daddr').value = d.addr; if (d.phone) $('dphone').value = d.phone; }
-$('dzone').addEventListener('change', renderCart);
 $('dgeo').addEventListener('click', () => {
-  const m = $('dgeoMsg'); m.hidden = false;
-  if (!navigator.geolocation) { m.textContent = 'เครื่องนี้ใช้ตำแหน่งไม่ได้ ใส่ที่อยู่อย่างเดียวได้เลย'; return; }
+  const m = $('dgeoMsg');
+  if (!navigator.geolocation) { m.textContent = 'เครื่องนี้ใช้ตำแหน่งไม่ได้ แตะบนแผนที่แทนได้เลย'; return; }
   m.textContent = 'กำลังหาตำแหน่ง…';
   navigator.geolocation.getCurrentPosition(
-    p => { geo = { lat: p.coords.latitude, lng: p.coords.longitude }; m.textContent = 'ได้ตำแหน่งแล้ว ✓ ไรเดอร์จะเปิดแผนที่ไปถูกจุด'; },
-    () => { geo = null; m.textContent = 'หาตำแหน่งไม่ได้ (อาจไม่ได้อนุญาต) ใส่ที่อยู่อย่างเดียวได้เลย'; },
+    p => setPin(p.coords.latitude, p.coords.longitude, true),
+    () => { m.textContent = 'หาตำแหน่งไม่ได้ (อาจไม่ได้อนุญาต) แตะบนแผนที่แทนได้เลย'; },
     { enableHighAccuracy: true, timeout: 10000 });
 });
 addEventListener('hashchange', route);

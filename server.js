@@ -76,14 +76,6 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price INTEGER NOT NULL,
   options_text TEXT
 );
-CREATE TABLE IF NOT EXISTS zones (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  description TEXT,
-  fee INTEGER NOT NULL,
-  is_active INTEGER DEFAULT 1,
-  sort INTEGER DEFAULT 0
-);
 `);
 
 // เพิ่มคอลัมน์เดลิเวอรี่ให้ฐานข้อมูลเดิม (ออเดอร์เก่าบน Railway ไม่หาย)
@@ -92,24 +84,38 @@ CREATE TABLE IF NOT EXISTS zones (
   const add = (n, t) => { if (!cols.includes(n)) db.exec(`ALTER TABLE orders ADD COLUMN ${n} ${t}`); };
   add('subtotal', 'INTEGER');        // ค่าสินค้า (ยังไม่รวมค่าส่ง)
   add('delivery_fee', 'INTEGER DEFAULT 0');
-  add('zone_id', 'INTEGER');
-  add('zone_name', 'TEXT');
   add('address', 'TEXT');
   add('phone', 'TEXT');
   add('lat', 'REAL');
   add('lng', 'REAL');
   add('rider_name', 'TEXT');
+  add('distance_km', 'REAL');
 }
 
-// โซนจัดส่งเริ่มต้น (ตัวอย่าง — แก้ชื่อ/ราคาให้ตรงกับร้านจริงได้ที่นี่ แล้วลบไฟล์ DB หรือแก้ในตาราง zones)
-if (db.prepare('SELECT COUNT(*) c FROM zones').get().c === 0) {
-  const zm = db.prepare('INSERT INTO zones (name, description, fee, sort) VALUES (?,?,?,?)');
-  [
-    ['โซน A ใกล้ร้าน', 'ไม่เกิน 1 กม.', 15],
-    ['โซน B', '1–3 กม.', 25],
-    ['โซน C', '3–5 กม.', 40],
-  ].forEach((z, i) => zm.run(...z, i));
+// ---------- ค่าส่งตามระยะทาง (ตั้งใน Railway Variables) ----------
+// SHOP_LAT, SHOP_LNG  พิกัดร้าน (คลิกขวาที่ร้านใน Google Maps แล้วก๊อปตัวเลข)
+// DELIVERY_BASE_KM=3  DELIVERY_BASE_FEE=20  DELIVERY_PER_KM=5  DELIVERY_MAX_KM=7
+// DELIVERY_ROAD_FACTOR=1.3  ระยะเส้นตรงคูณค่านี้ ให้ใกล้ระยะถนนจริง (ใส่ 1 = ใช้ระยะเส้นตรง)
+const numEnv = (k, d) => { const v = Number(process.env[k]); return Number.isFinite(v) && process.env[k] !== '' ? v : d; };
+const DLV = {
+  shop: { lat: numEnv('SHOP_LAT', NaN), lng: numEnv('SHOP_LNG', NaN) },
+  base_km: numEnv('DELIVERY_BASE_KM', 3),
+  base_fee: numEnv('DELIVERY_BASE_FEE', 20),
+  per_km: numEnv('DELIVERY_PER_KM', 5),
+  max_km: numEnv('DELIVERY_MAX_KM', 7),
+  road_factor: numEnv('DELIVERY_ROAD_FACTOR', 1.3),
+};
+DLV.enabled = Number.isFinite(DLV.shop.lat) && Number.isFinite(DLV.shop.lng);
+if (!DLV.enabled) console.log('เดลิเวอรี่ปิดอยู่: ยังไม่ได้ตั้ง SHOP_LAT / SHOP_LNG');
+
+function distanceKm(lat, lng) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(lat - DLV.shop.lat), dLng = rad(lng - DLV.shop.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(DLV.shop.lat)) * Math.cos(rad(lat)) * Math.sin(dLng / 2) ** 2;
+  const straight = 2 * R * Math.asin(Math.sqrt(a));
+  return Math.round(straight * DLV.road_factor * 10) / 10;
 }
+const feeFor = km => km <= DLV.base_km ? DLV.base_fee : DLV.base_fee + Math.ceil(km - DLV.base_km) * DLV.per_km;
 
 // ข้อมูลเริ่มต้น (แก้เมนู/ราคาได้ตามร้านจริง)
 if (db.prepare('SELECT COUNT(*) c FROM menu_items').get().c === 0) {
@@ -177,27 +183,29 @@ app.get('/api/menu', (req, res) => {
   const items = db.prepare('SELECT * FROM menu_items ORDER BY sort').all()
     .map(m => ({ ...m, groups: groupsFor(m) }));
   const options = db.prepare('SELECT * FROM options ORDER BY sort').all();
-  const zones = db.prepare('SELECT id, name, description, fee FROM zones WHERE is_active = 1 ORDER BY sort').all();
-  res.json({ items, options, zones });
+  res.json({ items, options, delivery: DLV });
 });
 
 app.post('/api/orders', (req, res) => {
-  const { customer_name, order_type, payment_method, items, note, zone_id, address, phone, lat, lng } = req.body || {};
+  const { customer_name, order_type, payment_method, items, note, address, phone, lat, lng } = req.body || {};
   const name = String(customer_name || '').trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: 'กรุณาใส่ชื่อ' });
   if (!ORDER_TYPES.includes(order_type)) return res.status(400).json({ error: 'รูปแบบรับไม่ถูกต้อง' });
 
   // ข้อมูลจัดส่ง
-  let zone = null, addr = null, tel = null, la = null, ln = null;
+  let addr = null, tel = null, la = null, ln = null, km = null, fee = 0;
   if (order_type === 'delivery') {
-    zone = db.prepare('SELECT * FROM zones WHERE id = ? AND is_active = 1').get(Number(zone_id));
-    if (!zone) return res.status(400).json({ error: 'กรุณาเลือกโซนจัดส่ง' });
+    if (!DLV.enabled) return res.status(400).json({ error: 'ร้านยังไม่เปิดเดลิเวอรี่' });
+    la = Number(lat); ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180 || (!la && !ln))
+      return res.status(400).json({ error: 'กรุณาปักหมุดตำแหน่งจัดส่ง' });
+    km = distanceKm(la, ln);
+    if (km > DLV.max_km) return res.status(400).json({ error: `ไกลเกินระยะส่ง (${km} กม. ส่งได้ไม่เกิน ${DLV.max_km} กม.)` });
+    fee = feeFor(km);
     addr = String(address || '').trim().slice(0, 300);
     if (addr.length < 5) return res.status(400).json({ error: 'กรุณาใส่ที่อยู่จัดส่ง' });
     tel = String(phone || '').replace(/[^0-9]/g, '');
     if (!/^0\d{8,9}$/.test(tel)) return res.status(400).json({ error: 'เบอร์โทรไม่ถูกต้อง' });
-    const fa = Number(lat), fn = Number(lng);
-    if (Number.isFinite(fa) && Number.isFinite(fn) && Math.abs(fa) <= 90 && Math.abs(fn) <= 180 && (fa || fn)) { la = fa; ln = fn; }
   }
   if (!['promptpay', 'cash'].includes(payment_method)) return res.status(400).json({ error: 'วิธีชำระเงินไม่ถูกต้อง' });
   if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'ตะกร้าว่าง' });
@@ -222,7 +230,6 @@ app.post('/api/orders', (req, res) => {
     lines.push({ m, qty, price, text: names.join(' · ') });
   }
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  const fee = zone ? zone.fee : 0;
   const total = subtotal + fee;
 
   const order = tx(() => {
@@ -230,9 +237,9 @@ app.post('/api/orders', (req, res) => {
     const queue_no = (order_type === 'delivery' ? 'D' : 'A') + String(n).padStart(3, '0');
     const token = crypto.randomBytes(12).toString('hex');
     const r = db.prepare(`INSERT INTO orders (token,queue_no,customer_name,order_type,payment_method,subtotal,delivery_fee,total,note,
-      zone_id,zone_name,address,phone,lat,lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      distance_km,address,phone,lat,lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       token, queue_no, name, order_type, payment_method, subtotal, fee, total, String(note || '').slice(0, 200),
-      zone?.id ?? null, zone?.name ?? null, addr, tel, la, ln);
+      km, addr, tel, la, ln);
     const ins = db.prepare('INSERT INTO order_items (order_id,menu_item_id,name,qty,unit_price,options_text) VALUES (?,?,?,?,?,?)');
     lines.forEach(l => ins.run(r.lastInsertRowid, l.m.id, l.m.name, l.qty, l.price, l.text));
     return getOrder('id', r.lastInsertRowid);
@@ -348,7 +355,7 @@ function orderFlex(o) {
       body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
         ...o.items.map(i => t(`${i.qty}× ${i.name}${i.options_text ? '\n' + i.options_text : ''}`, { size: 'sm' })),
         ...(o.note ? [t('หมายเหตุ: ' + o.note, { size: 'xs', color: '#888888' })] : []),
-        ...(o.order_type === 'delivery' ? [t(`ส่ง: ${o.zone_name} · ${o.address} · ${o.phone}`, { size: 'xs', color: '#888888' })] : []),
+        ...(o.order_type === 'delivery' ? [t(`ส่ง: ${o.distance_km ?? '-'} กม. · ${o.address} · ${o.phone}`, { size: 'xs', color: '#888888' })] : []),
         t('สถานะ: ' + STATUS_TH[o.status], { size: 'sm', weight: 'bold', color: o.status === 'ready' ? '#ff6f2c' : '#555555' }),
       ] },
       ...(next ? { footer: { type: 'box', layout: 'vertical', contents: [{
