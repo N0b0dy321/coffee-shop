@@ -417,5 +417,4 @@ server.listen(PORT, () => {
   console.log(`☕ ร้านกาแฟพร้อมแล้ว`);
   console.log(`   ลูกค้า:   http://localhost:${PORT}`);
   console.log(`   บาริสต้า: http://localhost:${PORT}/barista.html  (PIN: ${STAFF_PIN})`);
-  console.log(`   ไรเดอร์:  http://localhost:${PORT}/rider.html`);
 });
