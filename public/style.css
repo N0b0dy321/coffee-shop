@@ -104,6 +104,7 @@ nav a.on{background:var(--ac);color:#fff}
 .f select,.f textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
 .f textarea{resize:vertical}
 .dlv .ghost{width:100%;margin-top:8px;font-size:14px}
+.fee[hidden]{display:none}
 .fee{display:flex;justify-content:space-between;color:var(--mut);font-size:15px;margin-top:14px}
 .fee + .tot{margin-top:4px}
 .badge{display:inline-block;background:var(--ac);color:#fff;border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;vertical-align:middle}
