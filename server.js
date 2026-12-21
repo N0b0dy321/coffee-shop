@@ -76,7 +76,40 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price INTEGER NOT NULL,
   options_text TEXT
 );
+CREATE TABLE IF NOT EXISTS zones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT,
+  fee INTEGER NOT NULL,
+  is_active INTEGER DEFAULT 1,
+  sort INTEGER DEFAULT 0
+);
 `);
+
+// เพิ่มคอลัมน์เดลิเวอรี่ให้ฐานข้อมูลเดิม (ออเดอร์เก่าบน Railway ไม่หาย)
+{
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name);
+  const add = (n, t) => { if (!cols.includes(n)) db.exec(`ALTER TABLE orders ADD COLUMN ${n} ${t}`); };
+  add('subtotal', 'INTEGER');        // ค่าสินค้า (ยังไม่รวมค่าส่ง)
+  add('delivery_fee', 'INTEGER DEFAULT 0');
+  add('zone_id', 'INTEGER');
+  add('zone_name', 'TEXT');
+  add('address', 'TEXT');
+  add('phone', 'TEXT');
+  add('lat', 'REAL');
+  add('lng', 'REAL');
+  add('rider_name', 'TEXT');
+}
+
+// โซนจัดส่งเริ่มต้น (ตัวอย่าง — แก้ชื่อ/ราคาให้ตรงกับร้านจริงได้ที่นี่ แล้วลบไฟล์ DB หรือแก้ในตาราง zones)
+if (db.prepare('SELECT COUNT(*) c FROM zones').get().c === 0) {
+  const zm = db.prepare('INSERT INTO zones (name, description, fee, sort) VALUES (?,?,?,?)');
+  [
+    ['โซน A ใกล้ร้าน', 'ไม่เกิน 1 กม.', 15],
+    ['โซน B', '1–3 กม.', 25],
+    ['โซน C', '3–5 กม.', 40],
+  ].forEach((z, i) => zm.run(...z, i));
+}
 
 // ข้อมูลเริ่มต้น (แก้เมนู/ราคาได้ตามร้านจริง)
 if (db.prepare('SELECT COUNT(*) c FROM menu_items').get().c === 0) {
@@ -111,7 +144,20 @@ if (db.prepare('SELECT COUNT(*) c FROM menu_items').get().c === 0) {
 const groupsFor = m => !m.is_drink ? [] :
   ['size', 'temp', 'sweet', ...(m.has_milk ? ['milk'] : []), ...(m.is_coffee ? ['shot'] : [])];
 
-const STATUSES = ['received', 'preparing', 'ready', 'done', 'cancelled'];
+const STATUSES = ['received', 'preparing', 'ready', 'delivering', 'done', 'cancelled'];
+const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
+
+// ลำดับสถานะของแต่ละแบบ และปุ่มขั้นถัดไป
+const flowOf = o => o.order_type === 'delivery'
+  ? ['received', 'preparing', 'ready', 'delivering', 'done']
+  : ['received', 'preparing', 'ready', 'done'];
+const NEXT_LABEL = { preparing: 'เริ่มทำ', ready: 'ทำเสร็จ', delivering: 'ออกไปส่ง', done: 'ลูกค้ารับแล้ว' };
+function nextOf(o) {
+  const f = flowOf(o), i = f.indexOf(o.status);
+  if (i < 0 || i === f.length - 1) return null;
+  const to = f[i + 1];
+  return [to, o.order_type === 'delivery' && to === 'done' ? 'ส่งถึงแล้ว' : NEXT_LABEL[to]];
+}
 
 function getOrder(where, val) {
   const o = db.prepare(`SELECT * FROM orders WHERE ${where} = ?`).get(val);
@@ -131,14 +177,28 @@ app.get('/api/menu', (req, res) => {
   const items = db.prepare('SELECT * FROM menu_items ORDER BY sort').all()
     .map(m => ({ ...m, groups: groupsFor(m) }));
   const options = db.prepare('SELECT * FROM options ORDER BY sort').all();
-  res.json({ items, options });
+  const zones = db.prepare('SELECT id, name, description, fee FROM zones WHERE is_active = 1 ORDER BY sort').all();
+  res.json({ items, options, zones });
 });
 
 app.post('/api/orders', (req, res) => {
-  const { customer_name, order_type, payment_method, items, note } = req.body || {};
+  const { customer_name, order_type, payment_method, items, note, zone_id, address, phone, lat, lng } = req.body || {};
   const name = String(customer_name || '').trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: 'กรุณาใส่ชื่อ' });
-  if (!['dine_in', 'takeaway'].includes(order_type)) return res.status(400).json({ error: 'รูปแบบรับไม่ถูกต้อง' });
+  if (!ORDER_TYPES.includes(order_type)) return res.status(400).json({ error: 'รูปแบบรับไม่ถูกต้อง' });
+
+  // ข้อมูลจัดส่ง
+  let zone = null, addr = null, tel = null, la = null, ln = null;
+  if (order_type === 'delivery') {
+    zone = db.prepare('SELECT * FROM zones WHERE id = ? AND is_active = 1').get(Number(zone_id));
+    if (!zone) return res.status(400).json({ error: 'กรุณาเลือกโซนจัดส่ง' });
+    addr = String(address || '').trim().slice(0, 300);
+    if (addr.length < 5) return res.status(400).json({ error: 'กรุณาใส่ที่อยู่จัดส่ง' });
+    tel = String(phone || '').replace(/[^0-9]/g, '');
+    if (!/^0\d{8,9}$/.test(tel)) return res.status(400).json({ error: 'เบอร์โทรไม่ถูกต้อง' });
+    const fa = Number(lat), fn = Number(lng);
+    if (Number.isFinite(fa) && Number.isFinite(fn) && Math.abs(fa) <= 90 && Math.abs(fn) <= 180 && (fa || fn)) { la = fa; ln = fn; }
+  }
   if (!['promptpay', 'cash'].includes(payment_method)) return res.status(400).json({ error: 'วิธีชำระเงินไม่ถูกต้อง' });
   if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'ตะกร้าว่าง' });
 
@@ -161,14 +221,18 @@ app.post('/api/orders', (req, res) => {
     }
     lines.push({ m, qty, price, text: names.join(' · ') });
   }
-  const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const fee = zone ? zone.fee : 0;
+  const total = subtotal + fee;
 
   const order = tx(() => {
     const n = db.prepare(`SELECT COUNT(*) c FROM orders WHERE date(created_at) = date('now','localtime')`).get().c + 1;
-    const queue_no = 'A' + String(n).padStart(3, '0');
+    const queue_no = (order_type === 'delivery' ? 'D' : 'A') + String(n).padStart(3, '0');
     const token = crypto.randomBytes(12).toString('hex');
-    const r = db.prepare(`INSERT INTO orders (token,queue_no,customer_name,order_type,payment_method,total,note)
-      VALUES (?,?,?,?,?,?,?)`).run(token, queue_no, name, order_type, payment_method, total, String(note || '').slice(0, 200));
+    const r = db.prepare(`INSERT INTO orders (token,queue_no,customer_name,order_type,payment_method,subtotal,delivery_fee,total,note,
+      zone_id,zone_name,address,phone,lat,lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      token, queue_no, name, order_type, payment_method, subtotal, fee, total, String(note || '').slice(0, 200),
+      zone?.id ?? null, zone?.name ?? null, addr, tel, la, ln);
     const ins = db.prepare('INSERT INTO order_items (order_id,menu_item_id,name,qty,unit_price,options_text) VALUES (?,?,?,?,?,?)');
     lines.forEach(l => ins.run(r.lastInsertRowid, l.m.id, l.m.name, l.qty, l.price, l.text));
     return getOrder('id', r.lastInsertRowid);
@@ -218,11 +282,16 @@ app.get('/api/staff/orders', staff, (req, res) => {
 app.patch('/api/staff/orders/:id', staff, (req, res) => {
   const o = getOrder('id', Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'ไม่พบออเดอร์' });
-  const { status, paid } = req.body || {};
+  const { status, paid, rider_name } = req.body || {};
   if (status !== undefined) {
-    if (!STATUSES.includes(status)) return res.status(400).json({ error: 'สถานะไม่ถูกต้อง' });
+    if (!STATUSES.includes(status) || (status !== 'cancelled' && !flowOf(o).includes(status)))
+      return res.status(400).json({ error: 'สถานะไม่ถูกต้อง' });
     db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, o.id);
+    // ไรเดอร์ส่งถึงแล้ว + เก็บเงินปลายทาง = ได้เงินแล้ว
+    if (status === 'done' && o.order_type === 'delivery' && o.payment_method === 'cash')
+      db.prepare('UPDATE orders SET paid = 1 WHERE id = ?').run(o.id);
   }
+  if (rider_name !== undefined) db.prepare('UPDATE orders SET rider_name = ? WHERE id = ?').run(String(rider_name).trim().slice(0, 40) || null, o.id);
   if (paid !== undefined) db.prepare('UPDATE orders SET paid = ? WHERE id = ?').run(paid ? 1 : 0, o.id);
   const u = getOrder('id', o.id);
   emitUpdate(u);
@@ -244,10 +313,9 @@ const LINE_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
 const LINE_SECRET = process.env.LINE_CHANNEL_SECRET || '';
 const LINE_GROUP_ID = process.env.LINE_GROUP_ID || '';
 
-const TYPE_TH = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' };
+const TYPE_TH = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่' };
 const PAY_TH = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
-const STATUS_TH = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
-const NEXT = { received: ['preparing', 'เริ่มทำ'], preparing: ['ready', 'ทำเสร็จ'], ready: ['done', 'ลูกค้ารับแล้ว'] };
+const STATUS_TH = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', delivering: 'กำลังจัดส่ง', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
 
 async function lineCall(kind, body) {
   if (!LINE_TOKEN) return;
@@ -266,7 +334,7 @@ const lineText = text => ({ type: 'text', text });
 
 // การ์ดออเดอร์ในแชท พร้อมปุ่มขั้นถัดไป
 function orderFlex(o) {
-  const next = NEXT[o.status];
+  const next = nextOf(o);
   const t = (text, extra = {}) => ({ type: 'text', text: String(text).slice(0, 1000), wrap: true, ...extra });
   return {
     type: 'flex',
@@ -280,6 +348,7 @@ function orderFlex(o) {
       body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
         ...o.items.map(i => t(`${i.qty}× ${i.name}${i.options_text ? '\n' + i.options_text : ''}`, { size: 'sm' })),
         ...(o.note ? [t('หมายเหตุ: ' + o.note, { size: 'xs', color: '#888888' })] : []),
+        ...(o.order_type === 'delivery' ? [t(`ส่ง: ${o.zone_name} · ${o.address} · ${o.phone}`, { size: 'xs', color: '#888888' })] : []),
         t('สถานะ: ' + STATUS_TH[o.status], { size: 'sm', weight: 'bold', color: o.status === 'ready' ? '#ff6f2c' : '#555555' }),
       ] },
       ...(next ? { footer: { type: 'box', layout: 'vertical', contents: [{
@@ -309,7 +378,7 @@ function handleLineEvent(ev) {
     const msg = ev.message.text.trim().toLowerCase();
     if (msg === 'groupid') return tellId();
     if (msg === 'คิว' && gid === LINE_GROUP_ID) {
-      const act = db.prepare(`SELECT id FROM orders WHERE status IN ('received','preparing','ready')
+      const act = db.prepare(`SELECT id FROM orders WHERE status IN ('received','preparing','ready','delivering')
         AND date(created_at) = date('now','localtime') ORDER BY id LIMIT 5`).all();
       if (!act.length) return lineReply(ev.replyToken, [lineText('ตอนนี้ไม่มีออเดอร์ค้าง ☕')]);
       return lineReply(ev.replyToken, act.map(r => orderFlex(getOrder('id', r.id))));
@@ -322,7 +391,7 @@ function handleLineEvent(ev) {
     const o = getOrder('id', Number(p.get('id')));
     const to = p.get('to');
     if (!o) return;
-    if (NEXT[o.status]?.[0] !== to) {
+    if (nextOf(o)?.[0] !== to) {
       return lineReply(ev.replyToken, [lineText(`${o.queue_no} ตอนนี้สถานะ "${STATUS_TH[o.status]}" อยู่แล้ว`)]);
     }
     db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, o.id);
@@ -348,4 +417,5 @@ server.listen(PORT, () => {
   console.log(`☕ ร้านกาแฟพร้อมแล้ว`);
   console.log(`   ลูกค้า:   http://localhost:${PORT}`);
   console.log(`   บาริสต้า: http://localhost:${PORT}/barista.html  (PIN: ${STAFF_PIN})`);
+  console.log(`   ไรเดอร์:  http://localhost:${PORT}/rider.html`);
 });

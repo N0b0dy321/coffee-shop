@@ -14,7 +14,7 @@
 </head>
 <body>
 <header><div class="wrap"><h1>Little <span>Roast</span> · บาริสต้า</h1>
-<nav><a href="#" id="logout">ออกจากระบบ</a></nav></div></header>
+<nav><a href="/rider.html">ไรเดอร์</a><a href="#" id="logout">ออกจากระบบ</a></nav></div></header>
 
 <form class="login" id="login" hidden>
   <h2>เข้าสู่ระบบพนักงาน</h2>
@@ -26,7 +26,7 @@
 <main id="app" hidden>
   <div class="wrap">
     <div class="stat" id="stat"></div>
-    <div class="kb" id="board"></div>
+    <div class="kb k4" id="board"></div>
     <h3>เปิด/ปิดเมนู (ของหมด)</h3>
     <div class="stock" id="stock"></div>
   </div>
@@ -38,8 +38,17 @@
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const baht = n => '฿' + Number(n).toLocaleString('th-TH');
-const COLS = [['received', 'รับออเดอร์', 'preparing', 'เริ่มทำ'], ['preparing', 'กำลังทำ', 'ready', 'ทำเสร็จ แจ้งลูกค้า'], ['ready', 'พร้อมรับ', 'done', 'ลูกค้ารับแล้ว']];
-const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+const COLS = [['received', 'รับออเดอร์'], ['preparing', 'กำลังทำ'], ['ready', 'พร้อมรับ / พร้อมส่ง'], ['delivering', 'กำลังส่ง']];
+const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+const isD = o => o.order_type === 'delivery';
+// ปุ่มขั้นถัดไปของแต่ละออเดอร์
+function nextBtn(o) {
+  if (o.status === 'received') return ['preparing', 'เริ่มทำ'];
+  if (o.status === 'preparing') return ['ready', isD(o) ? 'ทำเสร็จ รอไรเดอร์' : 'ทำเสร็จ แจ้งลูกค้า'];
+  if (o.status === 'ready') return isD(o) ? ['delivering', 'ส่งให้ไรเดอร์'] : ['done', 'ลูกค้ารับแล้ว'];
+  if (o.status === 'delivering') return ['done', 'ส่งถึงแล้ว'];
+  return null;
+}
 
 // จำ PIN ไว้ในเครื่องนี้ ไม่ต้องใส่ใหม่ทุกครั้ง (กด ออกจากระบบ เพื่อลบ)
 const PK = 'staffPin';
@@ -70,17 +79,19 @@ function render() {
     ['ยอดขาย', baht(live.reduce((s, o) => s + o.total, 0))],
     ['รอทำ', live.filter(o => ['received', 'preparing'].includes(o.status)).length],
     ['ยังไม่จ่าย', live.filter(o => !o.paid).length],
+    ['เดลิเวอรี่', live.filter(isD).length],
   ].map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('');
-  $('board').innerHTML = COLS.map(([st, label, next, btn]) => {
+  $('board').innerHTML = COLS.map(([st, label]) => {
     const list = orders.filter(o => o.status === st);
     return `<div class="col"><h3>${label} <em>${list.length}</em></h3>${list.map(o => `
       <div class="tkt ${fresh.has(o.id) ? 'new' : ''}">
         <div class="hd"><span>${esc(o.queue_no)} · ${esc(o.customer_name)}</span><span>${esc(o.created_at.slice(11, 16))}</span></div>
+        ${isD(o) ? `<div><span class="badge">เดลิเวอรี่ · ${esc(o.zone_name)}</span>${o.rider_name ? ` <small>ไรเดอร์: ${esc(o.rider_name)}</small>` : ''}</div>` : ''}
         <ul>${o.items.map(c => `<li><b>${c.qty}×</b> ${esc(c.name)}${c.options_text ? `<br><small>${esc(c.options_text)}</small>` : ''}</li>`).join('')}</ul>
         ${o.note ? `<small>หมายเหตุ: ${esc(o.note)}</small><br>` : ''}
         <small>${TYPE[o.order_type]} · ${PAY[o.payment_method]} · ${baht(o.total)} · ${o.paid ? 'จ่ายแล้ว ✓' : 'ยังไม่จ่าย'}</small>
         <div class="acts">
-          <button type="button" data-id="${o.id}" data-st="${next}">${btn} →</button>
+          ${nextBtn(o) ? `<button type="button" data-id="${o.id}" data-st="${nextBtn(o)[0]}">${nextBtn(o)[1]} →</button>` : ''}
           ${o.paid ? '' : `<button type="button" class="ghost" data-id="${o.id}" data-paid="1">รับเงิน</button>`}
           ${st === 'received' ? `<button type="button" class="ghost" data-id="${o.id}" data-st="cancelled">ยกเลิก</button>` : ''}
         </div>

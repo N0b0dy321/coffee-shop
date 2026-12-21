@@ -98,3 +98,27 @@ nav a.on{background:var(--ac);color:#fff}
 .login input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:24px;letter-spacing:.3em;text-align:center}
 .stock{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:30px}
 .stock label{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:44px}
+
+/* เดลิเวอรี่ */
+.dlv{border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin:10px 0 0}
+.f select,.f textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.f textarea{resize:vertical}
+.dlv .ghost{width:100%;margin-top:8px;font-size:14px}
+.fee{display:flex;justify-content:space-between;color:var(--mut);font-size:15px;margin-top:14px}
+.fee + .tot{margin-top:4px}
+.badge{display:inline-block;background:var(--ac);color:#fff;border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;vertical-align:middle}
+.kb.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1000px){.kb.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.kb.k4{grid-template-columns:minmax(0,1fr)}}
+/* ไรเดอร์ */
+.rd{display:grid;gap:14px;padding-block:20px}
+.job{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ac);border-radius:16px;padding:14px 16px}
+.job .hd{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:18px}
+.job .addr{font-size:17px;margin:8px 0;line-height:1.45}
+.job .cod{background:#ff6f2c22;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0}
+.job .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.job .acts a,.job .acts button{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;text-decoration:none;font-weight:600;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.job .acts .main{grid-column:1/-1;background:var(--ac);color:#fff;border:0;font-size:17px}
+.tabs{display:flex;gap:8px;padding-top:18px}
+.tabs button{flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.tabs button.on{background:var(--ink);color:var(--bg)}
