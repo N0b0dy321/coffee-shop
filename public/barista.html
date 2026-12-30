@@ -38,15 +38,17 @@
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const baht = n => '฿' + Number(n).toLocaleString('th-TH');
-const COLS = [['received', 'รับออเดอร์'], ['preparing', 'กำลังทำ'], ['ready', 'พร้อมรับ / พร้อมส่ง'], ['delivering', 'กำลังส่ง']];
-const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+const COLS = [['received', 'รับออเดอร์'], ['preparing', 'กำลังทำ / แพ็ก'], ['ready', 'พร้อมรับ / พร้อมส่ง'], ['delivering', 'กำลังส่ง / ส่งพัสดุแล้ว']];
+const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่', shipping: 'ส่งพัสดุ' }, PAY = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
+const isS = o => o.order_type === 'shipping';
 const isD = o => o.order_type === 'delivery';
 const mapUrl = o => o.lat != null && o.lng != null
   ? `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}`
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address || '')}`;
 // ปุ่มขั้นถัดไปของแต่ละออเดอร์
 function nextBtn(o) {
-  if (o.status === 'received') return ['preparing', 'เริ่มทำ'];
+  if (isS(o)) return { received: ['preparing', 'เริ่มแพ็ก'], preparing: ['delivering', 'ส่งพัสดุแล้ว'], delivering: ['done', 'ลูกค้าได้รับแล้ว'] }[o.status] || null;
+  if (o.status === 'received') return ['preparing', o.kind === 'bean' ? 'เริ่มเตรียม' : 'เริ่มทำ'];
   if (o.status === 'preparing') return ['ready', isD(o) ? 'ทำเสร็จ รอไรเดอร์' : 'ทำเสร็จ แจ้งลูกค้า'];
   if (o.status === 'ready') return isD(o) ? ['delivering', 'ออกไปส่ง'] : ['done', 'ลูกค้ารับแล้ว'];
   if (o.status === 'delivering') return ['done', o.payment_method === 'cash' && !o.paid ? 'ส่งถึง + เก็บเงินแล้ว' : 'ส่งถึงแล้ว'];
@@ -89,6 +91,12 @@ function render() {
     return `<div class="col"><h3>${label} <em>${list.length}</em></h3>${list.map(o => `
       <div class="tkt ${fresh.has(o.id) ? 'new' : ''}">
         <div class="hd"><span>${esc(o.queue_no)} · ${esc(o.customer_name)}</span><span>${esc(o.created_at.slice(11, 16))}</span></div>
+        ${o.kind === 'bean' ? `<div><span class="badge" style="background:#8a5a2b">เมล็ดกาแฟ</span></div>` : ''}
+        ${isS(o) ? `<div><span class="badge">ส่งพัสดุ</span></div>
+        <div class="addr">${esc(o.address)} ${esc(o.postcode)}<br><small>โทร ${esc(o.phone)}</small></div>
+        ${o.tracking_no ? `<small>เลขพัสดุ: <b>${esc(o.tracking_no)}</b></small>` : ''}
+        <div class="links"><button type="button" class="ghost" data-copy="${esc(o.customer_name + '\n' + o.address + ' ' + o.postcode + '\nโทร ' + o.phone)}">ก๊อปที่อยู่</button>
+          <a href="tel:${esc(o.phone)}">โทร ${esc(o.phone)}</a></div>` : ''}
         ${isD(o) ? `<div><span class="badge">เดลิเวอรี่ · ${esc(o.distance_km)} กม.</span></div>
         <div class="addr">${esc(o.address)}</div>
         ${o.payment_method === 'cash' && !o.paid ? `<div class="cod">เก็บเงินปลายทาง ${baht(o.total)}</div>` : ''}
@@ -109,6 +117,7 @@ function render() {
 
 async function loadStock() {
   const { items } = await (await fetch('/api/menu')).json();
+  try { const bn = await (await fetch('/api/beans')).json(); items.push(...bn.beans.map(x => ({ id: 'bean:' + x.id, name: 'เมล็ด ' + x.name, is_available: x.available ? 1 : 0 }))); } catch {}
   $('stock').innerHTML = items.map(m => `<label><input type="checkbox" data-m="${esc(m.id)}" ${m.is_available ? 'checked' : ''}> ${esc(m.name)}</label>`).join('');
 }
 
@@ -130,8 +139,18 @@ $('board').addEventListener('click', async e => {
   const b = e.target.closest('button[data-id]'); if (!b) return;
   if (b.dataset.st === 'cancelled' && !window.confirm('ยกเลิกออเดอร์นี้?')) return;
   const body = b.dataset.paid ? { paid: true } : { status: b.dataset.st };
+  const o = orders.find(x => String(x.id) === b.dataset.id);
+  if (o && isS(o) && b.dataset.st === 'delivering') {
+    const t = window.prompt('ใส่เลขพัสดุ (Kerry / Flash / ไปรษณีย์ไทย)', o.tracking_no || '');
+    if (t === null) return;
+    body.tracking_no = t;
+  }
   b.disabled = true;
   try { upsert(await api('/api/staff/orders/' + b.dataset.id, { method: 'PATCH', body: JSON.stringify(body) })); } catch { b.disabled = false; }
+});
+$('board').addEventListener('click', async e => {
+  const c = e.target.closest('button[data-copy]'); if (!c) return;
+  try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = 'ก๊อปแล้ว ✓'; } catch { c.textContent = 'ก๊อปไม่ได้'; }
 });
 $('stock').addEventListener('change', e => {
   const c = e.target.closest('input[data-m]');

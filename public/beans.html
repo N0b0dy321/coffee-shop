@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Roast — เมล็ดกาแฟ</title>
+<meta name="theme-color" content="#16110d">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#16110d;--card:#211912;--card2:#2b2018;--ink:#f6ebe0;--mut:#b9a493;--gold:#d8a657;--ac:#ff6f2c;--line:#3a2c22}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Prompt,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.note{font-size:13px;color:var(--mut)}
+.err{color:#ff8a65;font-size:14px;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:12px;padding-block:14px;flex-wrap:wrap}
+header h1{font-size:22px;margin:0;font-weight:800;flex:1;line-height:1.1}
+header h1 span{color:var(--ac)} header h1 small{color:var(--gold);font-weight:500;font-size:15px;margin-left:6px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--ink);text-decoration:none;padding:10px 14px;border-radius:10px;border:1px solid var(--line);min-height:44px;display:flex;align-items:center;font-size:15px}
+
+.hero{padding:36px 0 18px}
+.hero .k{color:var(--gold);letter-spacing:.08em;font-size:13px;font-weight:700}
+.hero h2{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:6px 0 10px;font-weight:800}
+.hero p{margin:0;color:var(--mut);max-width:640px}
+.perks{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.perks span{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px;font-size:14px}
+.perks b{color:var(--gold)}
+
+.bar{display:flex;flex-direction:column;gap:12px;padding:14px 0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chips button{flex:none;background:var(--card);border:1px solid var(--line);padding:0 16px;font-size:15px}
+.chips button.on{background:var(--gold);color:#1a120c;border-color:var(--gold);font-weight:700}
+.search{width:100%;max-width:520px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;padding:6px 0 120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.card .pic{height:170px;display:grid;place-items:center}
+.card .pic svg{height:150px;width:auto}
+.card .bd{padding:16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h3{margin:0;font-size:22px;line-height:1.15;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.roast{font-size:13px;font-weight:600;color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:1px 8px}
+.card .hl{color:var(--gold);font-weight:700}
+.card .ds{color:var(--ink);font-size:15px}
+.meta{font-size:13px;color:var(--mut)} .meta b{color:var(--ink);font-weight:500}
+.scale{display:grid;grid-template-columns:80px 1fr;gap:4px 10px;font-size:13px;color:var(--mut);margin-top:4px;align-items:center}
+.dots{display:flex;gap:4px}.dots i{width:22px;height:6px;border-radius:3px;background:var(--line)}.dots i.on{background:var(--gold)}
+.card .ft{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:10px}
+.card .pr{font-weight:800;font-size:19px}.card .pr small{font-weight:400;color:var(--mut);font-size:13px}
+.pick{background:var(--ac);color:#fff;font-weight:700;padding:0 18px}
+.card.out{opacity:.5}.card.out .pick{background:var(--line);cursor:not-allowed}
+
+.fab{position:fixed;right:16px;bottom:16px;z-index:5;background:var(--gold);color:#1a120c;font-weight:800;padding:0 20px;min-height:56px;border-radius:99px;box-shadow:0 8px 24px #0008;display:flex;gap:10px;align-items:center}
+.fab em{font-style:normal;background:#1a120c;color:var(--gold);border-radius:99px;padding:0 9px;font-size:14px}
+
+.dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:end center;z-index:9}
+.sheet{background:var(--card);width:min(600px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px}
+@media(min-width:700px){.dlg{place-items:center}.sheet{border-radius:22px}}
+.sheet h3{margin:0;font-size:26px;line-height:1.1}
+.opt{margin-top:14px}.opt>span{font-size:13px;color:var(--mut);display:block;margin-bottom:6px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1 1 120px;background:var(--bg);border:1px solid var(--line);padding:6px 10px;line-height:1.25}
+.seg button small{display:block;color:var(--mut);font-size:12px}
+.seg button.on{background:var(--gold);color:#1a120c;border-color:var(--gold);font-weight:700}
+.seg button.on small{color:#4a3520}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button{width:44px;background:var(--bg);border:1px solid var(--line);font-size:20px}
+.row{display:flex;gap:10px;margin-top:18px}.row button{flex:1}
+.ghost{background:var(--bg);border:1px solid var(--line)}
+.go{background:var(--ac);color:#fff;font-weight:700;font-size:17px;width:100%}
+.go:disabled{opacity:.5;cursor:not-allowed}
+.ci{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ci small{color:var(--mut);font-size:13px}
+.ci .q{grid-row:1/3;grid-column:2;display:flex;align-items:center;gap:6px}
+.ci .q button{width:36px;min-height:36px;background:var(--bg);border:1px solid var(--line)}
+.sum{margin-top:12px;display:grid;gap:4px}
+.sum div{display:flex;justify-content:space-between;color:var(--mut)}
+.sum .t{color:var(--ink);font-size:20px;font-weight:800}
+.f label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
+.f input,.f textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.f textarea{resize:vertical}
+.dmap{height:240px;border-radius:12px;border:1px solid var(--line);margin-top:4px;z-index:0}
+.dkm{font-weight:600}.dkm.bad{color:#ff8a65}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:10}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Little <span>Roast</span><small>เมล็ดกาแฟ</small></h1>
+  <nav><a href="/">สั่งเครื่องดื่ม</a><a href="/#track">ออเดอร์ของฉัน</a></nav>
+</div></header>
+
+<section class="wrap hero">
+  <div class="k">BEANS · คั่วเอง</div>
+  <h2>เมล็ดกาแฟสำหรับชงเองที่บ้าน</h2>
+  <p>เลือกจากรสชาติที่ชอบ แล้วเลือกขนาดและระดับการบด ส่งพัสดุทั่วประเทศ รับที่ร้าน หรือให้เราไปส่งใกล้ร้าน</p>
+  <div class="perks" id="perks"></div>
+</section>
+
+<section class="wrap">
+  <div class="bar">
+    <div class="chips" id="chips"></div>
+    <input class="search" id="q" type="search" placeholder="ค้นหา เช่น ไม่เปรี้ยว, ผลไม้, ลาเต้…" aria-label="ค้นหาเมล็ดกาแฟ">
+  </div>
+  <p class="note">สินค้าและราคาในหน้านี้เป็นข้อมูลตัวอย่าง</p>
+  <div class="grid" id="grid"><p class="note">กำลังโหลดสินค้า…</p></div>
+</section>
+
+<button class="fab" id="fab" type="button" hidden>ตะกร้า <em id="fabN">0</em> <span id="fabT">฿0</span></button>
+
+<!-- เลือกขนาด/บด -->
+<div class="dlg" id="pick" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pt">
+  <h3 id="pt"></h3><p class="note" id="pd"></p>
+  <div id="popts"></div>
+  <div class="opt"><span>จำนวน</span><div class="qty"><button type="button" id="qm" aria-label="ลด">−</button><b id="qn">1</b><button type="button" id="qp" aria-label="เพิ่ม">+</button></div></div>
+  <div class="row"><button class="ghost" type="button" id="px">ยกเลิก</button><button class="go" type="button" id="padd">ใส่ตะกร้า</button></div>
+</div></div>
+
+<!-- ตะกร้า + เช็กเอาต์ -->
+<div class="dlg" id="cart" hidden><div class="sheet f" role="dialog" aria-modal="true" aria-labelledby="ct">
+  <h3 id="ct">ตะกร้าเมล็ดกาแฟ</h3>
+  <div id="lines"></div>
+  <div class="opt"><span>รับสินค้าแบบ</span><div class="seg" id="mode">
+    <button type="button" data-v="shipping">ส่งพัสดุ<small id="shipHint"></small></button>
+    <button type="button" data-v="takeaway">รับที่ร้าน<small>มารับเอง</small></button>
+    <button type="button" data-v="delivery" id="dlvBtn" hidden>เดลิเวอรี่<small>ใกล้ร้าน</small></button>
+  </div></div>
+
+  <label for="cname">ชื่อผู้รับ</label><input id="cname" maxlength="40" autocomplete="name" placeholder="ชื่อ-นามสกุล">
+
+  <div id="fShip" hidden>
+    <label for="saddr">ที่อยู่จัดส่ง</label>
+    <textarea id="saddr" rows="3" maxlength="400" autocomplete="street-address" placeholder="บ้านเลขที่ ถนน แขวง/ตำบล เขต/อำเภอ จังหวัด"></textarea>
+    <label for="szip">รหัสไปรษณีย์</label><input id="szip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="10110">
+  </div>
+  <div id="fDlv" hidden>
+    <label>ปักหมุดจุดส่ง</label>
+    <div id="dmap" class="dmap" role="application" aria-label="แผนที่สำหรับปักหมุดจุดส่ง"></div>
+    <button type="button" class="ghost" id="dgeo" style="width:100%;margin-top:8px">ใช้ตำแหน่งปัจจุบัน</button>
+    <p class="note dkm" id="dgeoMsg">แตะบนแผนที่ หรือลากหมุดไปที่จุดส่ง</p>
+    <label for="daddr">ที่อยู่ / จุดสังเกต</label><textarea id="daddr" rows="2" maxlength="300" placeholder="บ้านเลขที่ ซอย ชั้น ห้อง จุดสังเกต"></textarea>
+  </div>
+  <div id="fPhone" hidden><label for="phone">เบอร์โทร</label><input id="phone" type="tel" inputmode="tel" maxlength="12" autocomplete="tel" placeholder="08xxxxxxxx"></div>
+
+  <div class="opt"><span>ชำระเงิน</span><div class="seg" id="pay">
+    <button type="button" data-v="promptpay">พร้อมเพย์</button>
+    <button type="button" data-v="cash" id="cashBtn">เงินสด</button>
+  </div></div>
+  <label for="note">หมายเหตุ (ถ้ามี)</label><input id="note" maxlength="200" placeholder="เช่น ขอใบเสร็จ">
+
+  <div class="sum">
+    <div><span>ค่าสินค้า</span><span id="sSub">฿0</span></div>
+    <div><span id="sFeeL">ค่าส่ง</span><span id="sFee">฿0</span></div>
+    <div class="t"><span>รวม</span><span id="sTot">฿0</span></div>
+  </div>
+  <p class="err" id="err" hidden></p>
+  <div class="row"><button class="ghost" type="button" id="cx">เลือกต่อ</button><button class="go" type="button" id="place">ยืนยันการสั่ง</button></div>
+</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const baht = n => '฿' + Number(n).toLocaleString('th-TH');
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+const ROAST_COL = { 'คั่วอ่อน': '#c98a4b', 'คั่วกลาง': '#9a5a2c', 'คั่วกลางเข้ม': '#6e3b1d', 'คั่วเข้ม': '#3b1f10' };
+
+let D = { beans: [], grinds: [], shipping: {}, delivery: { enabled: false } };
+let tag = 'ทั้งหมด', cart = load('beanCart', []), mode = load('beanMode', 'shipping'), pay = 'promptpay';
+let geo = load('dlvInfo', {}).geo || null, map = null, pinMk = null;
+
+const bag = b => {
+  const c = ROAST_COL[b.roast] || '#6e3b1d';
+  return `<svg viewBox="0 0 160 160" aria-hidden="true"><path d="M44 30h72l10 112a8 8 0 0 1-8 8H42a8 8 0 0 1-8-8z" fill="#efe2d2"/>
+  <path d="M44 30h72l3 20H41z" fill="#d9c6b0"/><rect x="58" y="70" width="44" height="44" rx="22" fill="${c}"/>
+  <g transform="rotate(-25 80 92)"><ellipse cx="80" cy="92" rx="10" ry="15" fill="#efe2d2"/><path d="M80 78c-5 6 5 10 0 14s5 9 0 14" stroke="${c}" stroke-width="2.5" fill="none"/></g>
+  <rect x="52" y="124" width="56" height="6" rx="3" fill="#cdb79f"/></svg>`;
+};
+const dots = n => `<span class="dots">${[1,2,3,4,5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+const minPrice = b => Math.min(...b.sizes.map(s => s.price));
+
+async function init() {
+  try { D = await (await fetch('/api/beans')).json(); }
+  catch { $('grid').innerHTML = '<p class="err">โหลดสินค้าไม่ได้ ลองรีเฟรชอีกครั้ง</p>'; return; }
+  const s = D.shipping;
+  $('perks').innerHTML = [`ส่งพัสดุ <b>${baht(s.fee)}</b>`, s.free_min > 0 ? `ซื้อครบ <b>${baht(s.free_min)}</b> ส่งฟรี` : '', 'บดให้ตามอุปกรณ์ที่ใช้', 'รับที่ร้านได้']
+    .filter(Boolean).map(t => `<span>${t}</span>`).join('');
+  $('shipHint').textContent = s.free_min > 0 ? `${baht(s.fee)} · ครบ ${baht(s.free_min)} ฟรี` : baht(s.fee);
+  $('dlvBtn').hidden = !D.delivery.enabled;
+  if (mode === 'delivery' && !D.delivery.enabled) mode = 'shipping';
+  cart = cart.filter(c => D.beans.some(b => b.id === c.bean_id && b.sizes.some(x => x.size === c.size)));
+  const d = load('dlvInfo', {}), si = load('shipInfo', {});
+  if (d.addr) $('daddr').value = d.addr; if (d.phone || si.phone) $('phone').value = si.phone || d.phone;
+  if (si.addr) $('saddr').value = si.addr; if (si.zip) $('szip').value = si.zip; if (si.name) $('cname').value = si.name;
+  renderChips(); renderGrid(); renderFab();
+}
+
+function renderChips() {
+  const tags = ['ทั้งหมด', ...new Set(D.beans.flatMap(b => [b.roast, ...(b.tags || [])]))];
+  $('chips').innerHTML = tags.map(t => `<button type="button" class="${t === tag ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+}
+function renderGrid() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = D.beans.filter(b => (tag === 'ทั้งหมด' || b.roast === tag || (b.tags || []).includes(tag)) &&
+    (!q || [b.name, b.roast, b.headline, b.description, b.recommend, b.origin, ...(b.tags || [])].join(' ').toLowerCase().includes(q)));
+  $('grid').innerHTML = list.length ? list.map(b => `
+    <article class="card ${b.available ? '' : 'out'}">
+      <div class="pic" style="background:linear-gradient(160deg,${ROAST_COL[b.roast] || '#6e3b1d'}55,transparent)">${bag(b)}</div>
+      <div class="bd">
+        <h3>${esc(b.name)} <span class="roast">${esc(b.roast)}</span></h3>
+        <div class="hl">${esc(b.headline)}</div>
+        <div class="ds">${esc(b.description)}</div>
+        <div class="meta">เมนูแนะนำ: <b>${esc(b.recommend)}</b></div>
+        <div class="meta">โพรเซส: <b>${esc(b.process)}</b> · แหล่ง: <b>${esc(b.origin)}</b></div>
+        <div class="scale"><span>ความเปรี้ยว</span>${dots(b.acidity)}<span>บอดี้</span>${dots(b.body)}</div>
+        <div class="ft"><span class="pr"><small>เริ่ม</small> ${baht(minPrice(b))}</span>
+          <button type="button" class="pick" data-id="${esc(b.id)}" ${b.available ? '' : 'disabled'}>${b.available ? 'เลือก' : 'หมด'}</button></div>
+      </div>
+    </article>`).join('') : '<p class="note">ไม่พบสินค้าที่ตรงกับคำค้น</p>';
+}
+
+// ---------- เลือกขนาด / บด ----------
+let cur = null, sel = {};
+function openPick(id) {
+  cur = D.beans.find(b => b.id === id);
+  sel = { size: cur.sizes[0].size, grind: cur.grind_fixed || 'whole', qty: 1 };
+  $('pt').textContent = cur.name; $('pd').textContent = `${cur.roast} · ${cur.headline}`;
+  drawPick(); $('pick').hidden = false; $('padd').focus();
+}
+function drawPick() {
+  const g = D.grinds;
+  $('popts').innerHTML = `<div class="opt"><span>ขนาด</span><div class="seg">${cur.sizes.map(s =>
+      `<button type="button" data-k="size" data-v="${esc(s.size)}" class="${sel.size === s.size ? 'on' : ''}">${esc(s.size)}<small>${baht(s.price)}</small></button>`).join('')}</div></div>
+    <div class="opt"><span>การบด${cur.grind_fixed ? ' (สินค้านี้บดมาให้แล้ว)' : ''}</span><div class="seg">${g.map(x =>
+      `<button type="button" data-k="grind" data-v="${x.id}" class="${sel.grind === x.id ? 'on' : ''}" ${cur.grind_fixed && cur.grind_fixed !== x.id ? 'disabled' : ''}>${esc(x.name)}${x.for ? `<small>${esc(x.for)}</small>` : ''}</button>`).join('')}</div></div>`;
+  $('qn').textContent = sel.qty;
+  $('padd').textContent = `ใส่ตะกร้า · ${baht(cur.sizes.find(s => s.size === sel.size).price * sel.qty)}`;
+}
+function addPick() {
+  const ex = cart.find(c => c.bean_id === cur.id && c.size === sel.size && c.grind === sel.grind);
+  ex ? ex.qty += sel.qty : cart.push({ bean_id: cur.id, size: sel.size, grind: sel.grind, qty: sel.qty });
+  store('beanCart', cart); $('pick').hidden = true; renderFab(); toast(`เพิ่ม ${cur.name} แล้ว`);
+}
+
+// ---------- ตะกร้า ----------
+const lineOf = c => { const b = D.beans.find(x => x.id === c.bean_id); return { b, price: b.sizes.find(s => s.size === c.size).price }; };
+const subtotal = () => cart.reduce((s, c) => s + lineOf(c).price * c.qty, 0);
+function renderFab() {
+  const n = cart.reduce((s, c) => s + c.qty, 0);
+  $('fab').hidden = !n; $('fabN').textContent = n; $('fabT').textContent = baht(subtotal());
+}
+function quote() {
+  const L = D.delivery;
+  if (!geo || !L.enabled) return null;
+  const R = 6371, rad = x => x * Math.PI / 180, dLat = rad(geo.lat - L.shop.lat), dLng = rad(geo.lng - L.shop.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(L.shop.lat)) * Math.cos(rad(geo.lat)) * Math.sin(dLng / 2) ** 2;
+  const km = Math.round(2 * R * Math.asin(Math.sqrt(a)) * L.road_factor * 10) / 10;
+  return { km, ok: km <= L.max_km, fee: km <= L.base_km ? L.base_fee : L.base_fee + Math.ceil(km - L.base_km) * L.per_km };
+}
+function fee() {
+  if (mode === 'shipping') { const s = D.shipping; return s.free_min > 0 && subtotal() >= s.free_min ? 0 : s.fee; }
+  if (mode === 'delivery') { const q = quote(); return q && q.ok ? q.fee : null; }
+  return 0;
+}
+function renderCart() {
+  if (!cart.length) { $('cart').hidden = true; renderFab(); return; }
+  $('lines').innerHTML = cart.map((c, i) => { const { b, price } = lineOf(c);
+    return `<div class="ci"><span>${esc(b.name)} · ${baht(price * c.qty)}</span>
+      <div class="q"><button type="button" data-q="-1" data-i="${i}" aria-label="ลด">−</button><b>${c.qty}</b><button type="button" data-q="1" data-i="${i}" aria-label="เพิ่ม">+</button></div>
+      <small>${esc(c.size)} · ${esc(D.grinds.find(g => g.id === c.grind)?.name)}</small></div>`; }).join('');
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.v === mode));
+  if (mode === 'shipping') pay = 'promptpay';
+  $('cashBtn').disabled = mode === 'shipping';
+  $('cashBtn').textContent = mode === 'delivery' ? 'เก็บเงินปลายทาง' : 'เงินสด';
+  document.querySelectorAll('#pay button').forEach(b => b.classList.toggle('on', b.dataset.v === pay));
+  $('fShip').hidden = mode !== 'shipping'; $('fDlv').hidden = mode !== 'delivery'; $('fPhone').hidden = mode === 'takeaway';
+  const f = fee(), sub = subtotal(), q = mode === 'delivery' ? quote() : null;
+  $('sSub').textContent = baht(sub);
+  $('sFeeL').textContent = mode === 'shipping' ? 'ค่าส่งพัสดุ' : mode === 'delivery' ? `ค่าส่ง${q ? ` (${q.km} กม.)` : ''}` : 'ค่าส่ง';
+  $('sFee').textContent = f === null ? '—' : f === 0 && mode === 'shipping' ? 'ส่งฟรี' : baht(f);
+  $('sTot').textContent = baht(sub + (f || 0));
+  renderFab();
+  if (mode === 'delivery') ensureMap();
+}
+function setPin(lat, lng, pan) {
+  geo = { lat, lng };
+  if (map) {
+    if (!pinMk) { pinMk = L.marker([lat, lng], { draggable: true }).addTo(map); pinMk.on('dragend', () => { const p = pinMk.getLatLng(); setPin(p.lat, p.lng); }); }
+    else pinMk.setLatLng([lat, lng]);
+    if (pan) map.setView([lat, lng], 16);
+  }
+  const q = quote(), m = $('dgeoMsg');
+  m.textContent = q.ok ? `ห่างร้านประมาณ ${q.km} กม. · ค่าส่ง ${baht(q.fee)}` : `ไกลเกินระยะส่ง (${q.km} กม. ส่งได้ไม่เกิน ${D.delivery.max_km} กม.) ลองส่งพัสดุแทนนะ`;
+  m.classList.toggle('bad', !q.ok); renderCart();
+}
+function ensureMap() {
+  if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
+  if (!window.L || !D.delivery.enabled) return;
+  const shop = [D.delivery.shop.lat, D.delivery.shop.lng];
+  map = L.map('dmap', { scrollWheelZoom: false }).setView(geo ? [geo.lat, geo.lng] : shop, 14);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  L.circle(shop, { radius: D.delivery.max_km / D.delivery.road_factor * 1000, color: '#ff6f2c', weight: 1, dashArray: '6 6', fillOpacity: .04 }).addTo(map);
+  L.circleMarker(shop, { radius: 9, color: '#fff', weight: 3, fillColor: '#2a1810', fillOpacity: 1 }).addTo(map).bindTooltip('ร้าน', { permanent: true, direction: 'top', offset: [0, -8] });
+  map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
+  if (geo) setPin(geo.lat, geo.lng);
+  setTimeout(() => map.invalidateSize(), 50);
+}
+
+async function place() {
+  const err = m => { $('err').textContent = m; $('err').hidden = false; };
+  $('err').hidden = true;
+  const name = $('cname').value.trim(), phone = $('phone').value.replace(/\D/g, '');
+  if (!name) { $('cname').focus(); return err('กรุณาใส่ชื่อผู้รับ'); }
+  const body = { customer_name: name, order_type: mode, payment_method: pay, note: $('note').value,
+    items: cart.map(c => ({ bean_id: c.bean_id, size: c.size, grind: c.grind, qty: c.qty })) };
+  if (mode !== 'takeaway' && !/^0\d{8,9}$/.test(phone)) { $('phone').focus(); return err('กรุณาใส่เบอร์โทรให้ถูกต้อง'); }
+  if (mode === 'shipping') {
+    if ($('saddr').value.trim().length < 10) { $('saddr').focus(); return err('กรุณาใส่ที่อยู่จัดส่งให้ครบ'); }
+    if (!/^\d{5}$/.test($('szip').value.trim())) { $('szip').focus(); return err('รหัสไปรษณีย์ต้องเป็นตัวเลข 5 หลัก'); }
+    Object.assign(body, { address: $('saddr').value, postcode: $('szip').value.trim(), phone });
+    store('shipInfo', { name, addr: $('saddr').value, zip: $('szip').value.trim(), phone });
+  }
+  if (mode === 'delivery') {
+    const q = quote();
+    if (!q) return err('กรุณาปักหมุดจุดส่งบนแผนที่');
+    if (!q.ok) return err('ไกลเกินระยะส่ง เลือกส่งพัสดุแทนได้');
+    if ($('daddr').value.trim().length < 5) { $('daddr').focus(); return err('กรุณาใส่ที่อยู่จัดส่ง'); }
+    Object.assign(body, { address: $('daddr').value, phone, lat: geo.lat, lng: geo.lng });
+    store('dlvInfo', { geo, addr: $('daddr').value, phone });
+  }
+  $('place').disabled = true;
+  try {
+    const r = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'สั่งไม่สำเร็จ');
+    const mine = load('myOrders', []); mine.unshift(d.token); store('myOrders', mine.slice(0, 10));
+    cart = []; store('beanCart', cart); store('beanMode', mode);
+    location.href = '/#track';
+  } catch (e) { err(e.message); $('place').disabled = false; init(); }
+}
+
+let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 2200); }
+
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tag = b.dataset.t; renderChips(); renderGrid(); } });
+$('q').addEventListener('input', renderGrid);
+$('grid').addEventListener('click', e => { const b = e.target.closest('.pick'); if (b && !b.disabled) openPick(b.dataset.id); });
+$('popts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b && !b.disabled) { sel[b.dataset.k] = b.dataset.v; drawPick(); } });
+$('qm').addEventListener('click', () => { sel.qty = Math.max(1, sel.qty - 1); drawPick(); });
+$('qp').addEventListener('click', () => { sel.qty = Math.min(50, sel.qty + 1); drawPick(); });
+$('px').addEventListener('click', () => $('pick').hidden = true);
+$('padd').addEventListener('click', addPick);
+$('fab').addEventListener('click', () => { $('cart').hidden = false; renderCart(); });
+$('cx').addEventListener('click', () => $('cart').hidden = true);
+for (const id of ['pick', 'cart']) $(id).addEventListener('click', e => { if (e.target.id === id) $(id).hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') { $('pick').hidden = true; $('cart').hidden = true; } });
+$('lines').addEventListener('click', e => {
+  const b = e.target.closest('button[data-q]'); if (!b) return;
+  const i = +b.dataset.i; cart[i].qty += +b.dataset.q; if (cart[i].qty < 1) cart.splice(i, 1);
+  store('beanCart', cart); renderCart();
+});
+$('mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { mode = b.dataset.v; renderCart(); } });
+$('pay').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) { pay = b.dataset.v; renderCart(); } });
+$('place').addEventListener('click', place);
+$('dgeo').addEventListener('click', () => {
+  const m = $('dgeoMsg');
+  if (!navigator.geolocation) { m.textContent = 'เครื่องนี้ใช้ตำแหน่งไม่ได้ แตะบนแผนที่แทนได้เลย'; return; }
+  m.textContent = 'กำลังหาตำแหน่ง…';
+  navigator.geolocation.getCurrentPosition(p => setPin(p.coords.latitude, p.coords.longitude, true),
+    () => { m.textContent = 'หาตำแหน่งไม่ได้ (อาจไม่ได้อนุญาต) แตะบนแผนที่แทนได้เลย'; }, { enableHighAccuracy: true, timeout: 10000 });
+});
+
+init();
+}
+</script>
+</body>
+</html>

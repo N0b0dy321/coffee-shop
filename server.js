@@ -90,7 +90,27 @@ CREATE TABLE IF NOT EXISTS order_items (
   add('lng', 'REAL');
   add('rider_name', 'TEXT');
   add('distance_km', 'REAL');
+  add('kind', "TEXT DEFAULT 'drink'");   // drink | bean
+  add('postcode', 'TEXT');
+  add('tracking_no', 'TEXT');
+  const mcols = db.prepare('PRAGMA table_info(menu_items)').all().map(c => c.name);
+  if (!mcols.includes('kind')) db.exec("ALTER TABLE menu_items ADD COLUMN kind TEXT DEFAULT 'drink'");
 }
+
+// ---------- เมล็ดกาแฟ (ข้อมูลจาก data/beans.json) ----------
+const BEANS = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'beans.json'), 'utf8'));
+const SHIP = {
+  fee: Number(process.env.SHIPPING_FEE || 50),            // ค่าส่งพัสดุ
+  free_min: Number(process.env.SHIPPING_FREE_MIN || 1000), // ซื้อครบเท่านี้ส่งฟรี (0 = ไม่มีส่งฟรี)
+};
+// ใส่เมล็ดกาแฟลงตาราง menu_items ด้วย (ใช้เปิด/ปิดของหมด และให้ order_items อ้างอิงได้)
+{
+  const up = db.prepare(`INSERT INTO menu_items (id,name,category,description,base_price,has_milk,is_coffee,is_drink,sort,kind)
+    VALUES (?,?,?,?,?,0,0,0,?, 'bean') ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
+    base_price=excluded.base_price, sort=excluded.sort, kind='bean'`);
+  BEANS.beans.forEach((b, i) => up.run('bean:' + b.id, b.name, 'เมล็ดกาแฟ', b.headline || '', Math.min(...b.sizes.map(x => x.price)), 1000 + i));
+}
+const beanAvail = id => db.prepare('SELECT is_available FROM menu_items WHERE id = ?').get('bean:' + id)?.is_available !== 0;
 
 // ---------- ค่าส่งตามระยะทาง (ตั้งใน Railway Variables) ----------
 // SHOP_LAT, SHOP_LNG  พิกัดร้าน (คลิกขวาที่ร้านใน Google Maps แล้วก๊อปตัวเลข)
@@ -118,7 +138,7 @@ function distanceKm(lat, lng) {
 const feeFor = km => km <= DLV.base_km ? DLV.base_fee : DLV.base_fee + Math.ceil(km - DLV.base_km) * DLV.per_km;
 
 // ข้อมูลเริ่มต้น (แก้เมนู/ราคาได้ตามร้านจริง)
-if (db.prepare('SELECT COUNT(*) c FROM menu_items').get().c === 0) {
+if (db.prepare("SELECT COUNT(*) c FROM menu_items WHERE COALESCE(kind,'drink') = 'drink'").get().c === 0) {
   const im = db.prepare(`INSERT INTO menu_items (id,name,category,description,base_price,has_milk,is_coffee,is_drink,sort)
     VALUES (?,?,?,?,?,?,?,?,?)`);
   const om = db.prepare('INSERT INTO options (grp,name,extra_price,is_default,sort) VALUES (?,?,?,?,?)');
@@ -151,17 +171,19 @@ const groupsFor = m => !m.is_drink ? [] :
   ['size', 'temp', 'sweet', ...(m.has_milk ? ['milk'] : []), ...(m.is_coffee ? ['shot'] : [])];
 
 const STATUSES = ['received', 'preparing', 'ready', 'delivering', 'done', 'cancelled'];
-const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
+const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'shipping'];
 
 // ลำดับสถานะของแต่ละแบบ และปุ่มขั้นถัดไป
-const flowOf = o => o.order_type === 'delivery'
-  ? ['received', 'preparing', 'ready', 'delivering', 'done']
+const flowOf = o => o.order_type === 'delivery' ? ['received', 'preparing', 'ready', 'delivering', 'done']
+  : o.order_type === 'shipping' ? ['received', 'preparing', 'delivering', 'done']
   : ['received', 'preparing', 'ready', 'done'];
 const NEXT_LABEL = { preparing: 'เริ่มทำ', ready: 'ทำเสร็จ', delivering: 'ออกไปส่ง', done: 'ลูกค้ารับแล้ว' };
+const SHIP_LABEL = { preparing: 'เริ่มแพ็ก', delivering: 'ส่งพัสดุแล้ว', done: 'ลูกค้าได้รับแล้ว' };
 function nextOf(o) {
   const f = flowOf(o), i = f.indexOf(o.status);
   if (i < 0 || i === f.length - 1) return null;
   const to = f[i + 1];
+  if (o.order_type === 'shipping') return [to, SHIP_LABEL[to]];
   return [to, o.order_type === 'delivery' && to === 'done' ? 'ส่งถึงแล้ว' : NEXT_LABEL[to]];
 }
 
@@ -179,27 +201,47 @@ function emitUpdate(o) {
 }
 
 // ---------- หน้าเมล็ดกาแฟ ----------
-// พาไปร้านเมล็ดกาแฟ Baramio (Google Apps Script) — เปลี่ยนลิงก์ได้ด้วยตัวแปร BEANS_URL ใน Railway
-const BEANS_URL = process.env.BEANS_URL ||
-  'https://script.google.com/macros/s/AKfycbxCgtYthVnXFQ4JAWMpQkDYW9xKDnmFHwM2PN9ZxGcj0imm8QuQKMQ6PI77xzToQx2q/exec';
-app.get('/beans', (req, res) => res.redirect(302, BEANS_URL));
+app.get('/beans', (req, res) => res.sendFile(path.join(__dirname, 'public', 'beans.html')));
+app.get('/api/beans', (req, res) => {
+  res.json({
+    grinds: BEANS.grinds,
+    beans: BEANS.beans.map(b => ({ ...b, available: beanAvail(b.id) })),
+    shipping: SHIP,
+    delivery: DLV,
+  });
+});
 
 // ---------- Customer API ----------
 app.get('/api/menu', (req, res) => {
-  const items = db.prepare('SELECT * FROM menu_items ORDER BY sort').all()
+  const items = db.prepare("SELECT * FROM menu_items WHERE COALESCE(kind,'drink') = 'drink' ORDER BY sort").all()
     .map(m => ({ ...m, groups: groupsFor(m) }));
   const options = db.prepare('SELECT * FROM options ORDER BY sort').all();
   res.json({ items, options, delivery: DLV });
 });
 
 app.post('/api/orders', (req, res) => {
-  const { customer_name, order_type, payment_method, items, note, address, phone, lat, lng } = req.body || {};
+  const { customer_name, order_type, payment_method, items, note, address, phone, lat, lng, postcode } = req.body || {};
   const name = String(customer_name || '').trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: 'กรุณาใส่ชื่อ' });
   if (!ORDER_TYPES.includes(order_type)) return res.status(400).json({ error: 'รูปแบบรับไม่ถูกต้อง' });
 
+  if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'ตะกร้าว่าง' });
+  const kind = items.some(i => i && i.bean_id) ? 'bean' : 'drink';
+  if (items.some(i => !!(i && i.bean_id) !== (kind === 'bean'))) return res.status(400).json({ error: 'สั่งเครื่องดื่มกับเมล็ดกาแฟแยกออเดอร์กัน' });
+  if (order_type === 'shipping' && kind !== 'bean') return res.status(400).json({ error: 'ส่งพัสดุได้เฉพาะเมล็ดกาแฟ' });
+  if (order_type === 'dine_in' && kind === 'bean') return res.status(400).json({ error: 'รูปแบบรับไม่ถูกต้อง' });
+  if (order_type === 'shipping' && payment_method !== 'promptpay') return res.status(400).json({ error: 'ส่งพัสดุชำระด้วยพร้อมเพย์เท่านั้น' });
+
   // ข้อมูลจัดส่ง
-  let addr = null, tel = null, la = null, ln = null, km = null, fee = 0;
+  let addr = null, tel = null, la = null, ln = null, km = null, fee = 0, zip = null;
+  const telOk = () => { tel = String(phone || '').replace(/[^0-9]/g, ''); return /^0\d{8,9}$/.test(tel); };
+  if (order_type === 'shipping') {
+    addr = String(address || '').trim().slice(0, 400);
+    if (addr.length < 10) return res.status(400).json({ error: 'กรุณาใส่ที่อยู่จัดส่งให้ครบ' });
+    zip = String(postcode || '').trim();
+    if (!/^\d{5}$/.test(zip)) return res.status(400).json({ error: 'รหัสไปรษณีย์ไม่ถูกต้อง' });
+    if (!telOk()) return res.status(400).json({ error: 'เบอร์โทรไม่ถูกต้อง' });
+  }
   if (order_type === 'delivery') {
     if (!DLV.enabled) return res.status(400).json({ error: 'ร้านยังไม่เปิดเดลิเวอรี่' });
     la = Number(lat); ln = Number(lng);
@@ -214,13 +256,24 @@ app.post('/api/orders', (req, res) => {
     if (!/^0\d{8,9}$/.test(tel)) return res.status(400).json({ error: 'เบอร์โทรไม่ถูกต้อง' });
   }
   if (!['promptpay', 'cash'].includes(payment_method)) return res.status(400).json({ error: 'วิธีชำระเงินไม่ถูกต้อง' });
-  if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'ตะกร้าว่าง' });
-
   const getItem = db.prepare('SELECT * FROM menu_items WHERE id = ?');
   const getOpt = db.prepare('SELECT * FROM options WHERE id = ?');
   const lines = [];
   // คำนวณราคาที่ฝั่งเซิร์ฟเวอร์เสมอ ไม่เชื่อราคาจากเบราว์เซอร์
   for (const it of items) {
+    if (kind === 'bean') {
+      const b = BEANS.beans.find(x => x.id === String(it.bean_id));
+      if (!b) return res.status(400).json({ error: 'ไม่พบสินค้า' });
+      if (!beanAvail(b.id)) return res.status(409).json({ error: `${b.name} หมดแล้ว` });
+      const sz = b.sizes.find(x => x.size === String(it.size));
+      if (!sz) return res.status(400).json({ error: `เลือกขนาดของ ${b.name}` });
+      const gid = b.grind_fixed || String(it.grind || '');
+      const g = BEANS.grinds.find(x => x.id === gid);
+      if (!g) return res.status(400).json({ error: `เลือกการบดของ ${b.name}` });
+      const qty = Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 50);
+      lines.push({ m: { id: 'bean:' + b.id, name: b.name }, qty, price: sz.price, text: `${sz.size} · ${g.name}` });
+      continue;
+    }
     const m = getItem.get(String(it.menu_item_id));
     if (!m) return res.status(400).json({ error: 'ไม่พบเมนู' });
     if (!m.is_available) return res.status(409).json({ error: `${m.name} หมดแล้ว` });
@@ -236,16 +289,17 @@ app.post('/api/orders', (req, res) => {
     lines.push({ m, qty, price, text: names.join(' · ') });
   }
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  if (order_type === 'shipping') fee = SHIP.free_min > 0 && subtotal >= SHIP.free_min ? 0 : SHIP.fee;
   const total = subtotal + fee;
 
   const order = tx(() => {
     const n = db.prepare(`SELECT COUNT(*) c FROM orders WHERE date(created_at) = date('now','localtime')`).get().c + 1;
-    const queue_no = (order_type === 'delivery' ? 'D' : 'A') + String(n).padStart(3, '0');
+    const queue_no = ({ delivery: 'D', shipping: 'P' }[order_type] || 'A') + String(n).padStart(3, '0');
     const token = crypto.randomBytes(12).toString('hex');
     const r = db.prepare(`INSERT INTO orders (token,queue_no,customer_name,order_type,payment_method,subtotal,delivery_fee,total,note,
-      distance_km,address,phone,lat,lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      distance_km,address,phone,lat,lng,kind,postcode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       token, queue_no, name, order_type, payment_method, subtotal, fee, total, String(note || '').slice(0, 200),
-      km, addr, tel, la, ln);
+      km, addr, tel, la, ln, kind, zip);
     const ins = db.prepare('INSERT INTO order_items (order_id,menu_item_id,name,qty,unit_price,options_text) VALUES (?,?,?,?,?,?)');
     lines.forEach(l => ins.run(r.lastInsertRowid, l.m.id, l.m.name, l.qty, l.price, l.text));
     return getOrder('id', r.lastInsertRowid);
@@ -295,7 +349,7 @@ app.get('/api/staff/orders', staff, (req, res) => {
 app.patch('/api/staff/orders/:id', staff, (req, res) => {
   const o = getOrder('id', Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'ไม่พบออเดอร์' });
-  const { status, paid, rider_name } = req.body || {};
+  const { status, paid, rider_name, tracking_no } = req.body || {};
   if (status !== undefined) {
     if (!STATUSES.includes(status) || (status !== 'cancelled' && !flowOf(o).includes(status)))
       return res.status(400).json({ error: 'สถานะไม่ถูกต้อง' });
@@ -304,6 +358,7 @@ app.patch('/api/staff/orders/:id', staff, (req, res) => {
     if (status === 'done' && o.order_type === 'delivery' && o.payment_method === 'cash')
       db.prepare('UPDATE orders SET paid = 1 WHERE id = ?').run(o.id);
   }
+  if (tracking_no !== undefined) db.prepare('UPDATE orders SET tracking_no = ? WHERE id = ?').run(String(tracking_no).trim().slice(0, 60) || null, o.id);
   if (rider_name !== undefined) db.prepare('UPDATE orders SET rider_name = ? WHERE id = ?').run(String(rider_name).trim().slice(0, 40) || null, o.id);
   if (paid !== undefined) db.prepare('UPDATE orders SET paid = ? WHERE id = ?').run(paid ? 1 : 0, o.id);
   const u = getOrder('id', o.id);
@@ -326,7 +381,7 @@ const LINE_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
 const LINE_SECRET = process.env.LINE_CHANNEL_SECRET || '';
 const LINE_GROUP_ID = process.env.LINE_GROUP_ID || '';
 
-const TYPE_TH = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่' };
+const TYPE_TH = { dine_in: 'ทานที่ร้าน', takeaway: 'รับที่ร้าน', delivery: 'เดลิเวอรี่', shipping: 'ส่งพัสดุ' };
 const PAY_TH = { promptpay: 'พร้อมเพย์', cash: 'เงินสด' };
 const STATUS_TH = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', delivering: 'กำลังจัดส่ง', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
 

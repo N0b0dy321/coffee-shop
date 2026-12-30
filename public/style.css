@@ -128,7 +128,7 @@ nav a.on{background:var(--ac);color:#fff}
 .tkt .addr{font-size:15px;margin:6px 0 2px;line-height:1.4}
 .tkt .cod{background:#ff6f2c22;border-radius:8px;padding:6px 10px;font-weight:700;font-size:14px;margin:6px 0}
 .tkt .links{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
-.tkt .links a{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.tkt .links a,.tkt .links button{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 
 /* แผนที่ปักหมุด */
 .dmap{height:260px;border-radius:12px;border:1px solid var(--line);margin-top:4px;z-index:0}

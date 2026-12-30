@@ -55,10 +55,12 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const baht = n => '฿' + Number(n).toLocaleString('th-TH');
 const GL = { size: 'ขนาด', temp: 'แบบ', sweet: 'ความหวาน', milk: 'นม', shot: 'ช็อตเพิ่ม' };
-const flowOf = o => o.order_type === 'delivery' ? ['received', 'preparing', 'ready', 'delivering', 'done'] : ['received', 'preparing', 'ready', 'done'];
+const flowOf = o => o.order_type === 'delivery' ? ['received', 'preparing', 'ready', 'delivering', 'done']
+  : o.order_type === 'shipping' ? ['received', 'preparing', 'delivering', 'done'] : ['received', 'preparing', 'ready', 'done'];
 const STL = { received: 'รับออเดอร์', preparing: 'กำลังทำ', ready: 'พร้อมรับ', delivering: 'กำลังส่ง', done: 'รับแล้ว', cancelled: 'ยกเลิก' };
 const STL_D = { ...STL, ready: 'พร้อมส่ง', done: 'ส่งถึงแล้ว' };
-const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่' };
+const STL_S = { ...STL, preparing: 'กำลังแพ็ก', delivering: 'ส่งพัสดุแล้ว', done: 'ได้รับแล้ว' };
+const TYPE = { dine_in: 'ทานที่ร้าน', takeaway: 'กลับบ้าน', delivery: 'เดลิเวอรี่', shipping: 'ส่งพัสดุ' };
 const COL = { 'กาแฟ': '#6b3a1f', 'ไม่ใช่กาแฟ': '#e8843c', 'เบเกอรี่': '#d99a4a' };
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
@@ -168,9 +170,9 @@ async function loadMine() {
 function renderTrack() {
   const list = mine.map(t => orders[t]).filter(Boolean);
   $('track').innerHTML = list.length ? list.map(o => {
-    const ST = flowOf(o), L = o.order_type === 'delivery' ? STL_D : STL, si = ST.indexOf(o.status);
+    const ST = flowOf(o), L = o.order_type === 'delivery' ? STL_D : o.order_type === 'shipping' ? STL_S : STL, si = ST.indexOf(o.status);
     return `<div class="oc"><div class="hd"><div><span class="note">คิวของคุณ</span><div class="no">${esc(o.queue_no)}</div></div>
-      <div style="text-align:right"><b>${baht(o.total)}</b><div class="note">${esc(o.customer_name)} · ${TYPE[o.order_type]} · ${esc(o.created_at.slice(11, 16))} น.</div></div></div>
+      <div style="text-align:right"><b>${baht(o.total)}</b><div class="note">${esc(o.customer_name)} · ${o.kind === 'bean' && o.order_type === 'takeaway' ? 'รับที่ร้าน' : TYPE[o.order_type]} · ${esc(o.created_at.slice(11, 16))} น.</div></div></div>
       ${o.status === 'cancelled' ? '<p class="err">ออเดอร์นี้ถูกยกเลิก</p>' : `
       <div class="steps" style="grid-template-columns:repeat(${ST.length},minmax(0,1fr))">${ST.map((s, i) => `<div class="${i <= si ? 'on' : ''}"></div>`).join('')}</div>
       <div class="sl" style="grid-template-columns:repeat(${ST.length},minmax(0,1fr))">${ST.map(s => `<span class="${s === o.status ? 'on' : ''}">${L[s]}</span>`).join('')}</div>`}
@@ -182,9 +184,11 @@ function renderTrack() {
           <button type="button" class="go" data-pay="${esc(o.token)}">จำลองว่าจ่ายแล้ว</button></div></div>` : ''}
       ${o.order_type === 'delivery' ? `<p class="note">ส่งที่: ${esc(o.address)} (${esc(o.distance_km)} กม.) · โทร ${esc(o.phone)}<br>ค่าสินค้า ${baht(o.subtotal ?? o.total)} + ค่าส่ง ${baht(o.delivery_fee || 0)}${o.payment_method === 'cash' && !o.paid ? ' · เตรียมเงินสด ' + baht(o.total) + ' ให้ไรเดอร์' : ''}</p>` : ''}
       ${o.paid ? '<p class="note">ชำระเงินแล้ว ✓</p>' : ''}
-      ${o.status === 'ready' && o.order_type !== 'delivery' ? '<p class="ready">เครื่องดื่มพร้อมแล้ว! มารับที่เคาน์เตอร์ได้เลย</p>' : ''}
+      ${o.status === 'ready' && o.order_type !== 'delivery' ? `<p class="ready">${o.kind === 'bean' ? 'สินค้าพร้อมแล้ว!' : 'เครื่องดื่มพร้อมแล้ว!'} มารับที่เคาน์เตอร์ได้เลย</p>` : ''}
       ${o.status === 'ready' && o.order_type === 'delivery' ? '<p class="ready">ทำเสร็จแล้ว รอไรเดอร์ออกไปส่ง</p>' : ''}
-      ${o.status === 'delivering' ? `<p class="ready">ไรเดอร์${o.rider_name ? ' ' + esc(o.rider_name) : ''} กำลังไปส่ง!</p>` : ''}</div>`;
+      ${o.order_type === 'shipping' ? `<p class="note">ส่งที่: ${esc(o.address)} ${esc(o.postcode)} · โทร ${esc(o.phone)}<br>ค่าสินค้า ${baht(o.subtotal ?? o.total)} + ค่าส่งพัสดุ ${o.delivery_fee ? baht(o.delivery_fee) : 'ฟรี'}</p>` : ''}
+      ${o.order_type === 'shipping' && o.tracking_no ? `<p class="ready">ส่งพัสดุแล้ว · เลขพัสดุ ${esc(o.tracking_no)}</p>` : ''}
+      ${o.status === 'delivering' && o.order_type !== 'shipping' ? `<p class="ready">ไรเดอร์${o.rider_name ? ' ' + esc(o.rider_name) : ''} กำลังไปส่ง!</p>` : ''}</div>`;
   }).join('') : '<div class="oc"><b>ยังไม่มีออเดอร์</b><p class="note">สั่งจากหน้า "สั่งกาแฟ" แล้วสถานะจะขึ้นที่นี่แบบเรียลไทม์</p></div>';
 }
 
@@ -199,7 +203,7 @@ socket.on('connect', () => socket.emit('track', mine));
 socket.on('order:update', o => {
   const was = orders[o.token]?.status; orders[o.token] = o; renderTrack();
   if (o.status === 'ready' && was !== 'ready' && o.order_type !== 'delivery') { toast(`คิว ${o.queue_no} พร้อมรับแล้ว!`); navigator.vibrate?.(300); }
-  if (o.status === 'delivering' && was !== 'delivering') { toast(`${o.queue_no} กำลังไปส่ง!`); navigator.vibrate?.(300); }
+  if (o.status === 'delivering' && was !== 'delivering') { toast(o.order_type === 'shipping' ? `${o.queue_no} ส่งพัสดุแล้ว` : `${o.queue_no} กำลังไปส่ง!`); navigator.vibrate?.(300); }
 });
 socket.on('menu:changed', loadMenu);
 

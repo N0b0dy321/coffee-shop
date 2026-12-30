@@ -1,0 +1,39 @@
+{
+  "_note": "ข้อมูลตัวอย่าง — แก้ชื่อ รายละเอียด และราคาให้ตรงกับร้านจริงได้ในไฟล์นี้ แล้ว push ขึ้น GitHub",
+  "grinds": [
+    { "id": "whole",  "name": "เมล็ด (ไม่บด)" },
+    { "id": "coarse", "name": "บดหยาบ", "for": "French press / Cold brew" },
+    { "id": "medium", "name": "บดกลาง", "for": "Drip / Pour over" },
+    { "id": "fine",   "name": "บดละเอียด", "for": "Moka pot / Espresso" }
+  ],
+  "beans": [
+    { "id": "night-owl", "name": "Night Owl", "roast": "คั่วเข้ม", "headline": "เข้มจัด ขมดาร์กช็อก",
+      "description": "สำหรับสายเข้มที่ไม่ชอบเปรี้ยว เข้ากับนมได้ดี", "recommend": "เอสเพรสโซ · ลาเต้เย็น · มอคค่า",
+      "process": "Natural", "origin": "เชียงราย + บราซิล", "acidity": 1, "body": 5, "tags": ["ไม่เปรี้ยว", "เข้ม"],
+      "sizes": [ { "size": "250 g", "price": 290 }, { "size": "500 g", "price": 540 }, { "size": "1 kg", "price": 990 } ] },
+    { "id": "house-blend", "name": "House Blend", "roast": "คั่วกลางเข้ม", "headline": "กลมกล่อม ถั่วคั่ว คาราเมล",
+      "description": "เปรี้ยวน้อย ใช้ได้หลายเมนู ทั้งร้อนและเย็น", "recommend": "อเมริกาโน · ลาเต้ · คาปูชิโน",
+      "process": "Washed", "origin": "ดอยช้าง", "acidity": 2, "body": 4, "tags": ["ขายดี", "ไม่เปรี้ยว"],
+      "sizes": [ { "size": "250 g", "price": 260 }, { "size": "500 g", "price": 490 }, { "size": "1 kg", "price": 920 } ] },
+    { "id": "sunrise", "name": "Sunrise", "roast": "คั่วกลาง", "headline": "หอมผลไม้ จบหวาน",
+      "description": "เปรี้ยวสดชื่นแบบผลไม้สุก ดื่มดำได้สบาย", "recommend": "ดริป · อเมริกาโนเย็น · โคลด์บรูว์",
+      "process": "Honey", "origin": "ดอยสะเก็ด", "acidity": 3, "body": 3, "tags": ["ผลไม้", "ใหม่"],
+      "sizes": [ { "size": "250 g", "price": 320 }, { "size": "500 g", "price": 600 } ] },
+    { "id": "ethiopia-floral", "name": "Ethiopia Floral", "roast": "คั่วอ่อน", "headline": "ดอกไม้ ส้ม ชาดำ",
+      "description": "Single origin เปรี้ยวสว่าง หอมดอกไม้ชัด", "recommend": "ดริป · โคลด์บรูว์",
+      "process": "Washed", "origin": "เอธิโอเปีย", "acidity": 5, "body": 2, "tags": ["ดอกไม้", "ผลไม้", "single origin"],
+      "sizes": [ { "size": "200 g", "price": 450 } ] },
+    { "id": "choco-nut", "name": "Choco Nut", "roast": "คั่วกลางเข้ม", "headline": "ช็อกโกแลต ถั่ว หวานนวล",
+      "description": "บอดี้แน่น เข้ากับนมและไซรัป", "recommend": "ลาเต้ · มอคค่า · เอสเย็น",
+      "process": "Natural", "origin": "บราซิล", "acidity": 2, "body": 4, "tags": ["ช็อกโกแลต", "ไม่เปรี้ยว"],
+      "sizes": [ { "size": "250 g", "price": 270 }, { "size": "500 g", "price": 500 }, { "size": "1 kg", "price": 940 } ] },
+    { "id": "cold-brew-pack", "name": "Cold Brew Pack", "roast": "คั่วกลาง", "headline": "บดหยาบพร้อมแช่",
+      "description": "ซองถุงชาพร้อมใช้ แช่น้ำเย็น 12–16 ชม.", "recommend": "โคลด์บรูว์",
+      "process": "Washed", "origin": "เชียงใหม่", "acidity": 2, "body": 3, "tags": ["cold brew"], "grind_fixed": "coarse",
+      "sizes": [ { "size": "5 ซอง", "price": 199 }, { "size": "10 ซอง", "price": 369 } ] },
+    { "id": "espresso-bulk", "name": "Espresso Bulk", "roast": "คั่วเข้ม", "headline": "สำหรับร้านกาแฟ",
+      "description": "ราคาส่ง เหมาะกับเครื่องเอสเพรสโซในร้าน", "recommend": "เอสเพรสโซ · เมนูนม",
+      "process": "Natural & Washed", "origin": "เบลนด์", "acidity": 1, "body": 5, "tags": ["ราคาส่ง", "ไม่เปรี้ยว"],
+      "sizes": [ { "size": "1 kg", "price": 750 }, { "size": "5 kg", "price": 3500 } ] }
+  ]
+}
