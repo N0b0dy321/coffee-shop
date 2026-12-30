@@ -178,6 +178,12 @@ function emitUpdate(o) {
   io.to('order:' + o.token).emit('order:update', publicOrder(o));
 }
 
+// ---------- หน้าเมล็ดกาแฟ ----------
+// พาไปร้านเมล็ดกาแฟ Baramio (Google Apps Script) — เปลี่ยนลิงก์ได้ด้วยตัวแปร BEANS_URL ใน Railway
+const BEANS_URL = process.env.BEANS_URL ||
+  'https://script.google.com/macros/s/AKfycbxCgtYthVnXFQ4JAWMpQkDYW9xKDnmFHwM2PN9ZxGcj0imm8QuQKMQ6PI77xzToQx2q/exec';
+app.get('/beans', (req, res) => res.redirect(302, BEANS_URL));
+
 // ---------- Customer API ----------
 app.get('/api/menu', (req, res) => {
   const items = db.prepare('SELECT * FROM menu_items ORDER BY sort').all()
