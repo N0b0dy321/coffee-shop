@@ -1,4 +1,4 @@
-:root{color-scheme:light dark;--bg:light-dark(#fbf6f0,#1a100b);--card:light-dark(#fff,#2a1a12);--ink:light-dark(#2a1810,#f6ebe0);--mut:light-dark(#7a6253,#bba595);--br:#2a1810;--ac:#ff6f2c;--line:light-dark(#eadccd,#3d2a1f)}
+:root{color-scheme:dark;--bg:#111113;--card:#1c1c1f;--ink:#f2f2f3;--mut:#9b9ba1;--br:#000000;--ac:#e8e8ea;--on-ac:#111113;--line:#2e2e33}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Prompt,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;font-size:16px}
@@ -6,19 +6,19 @@ button{cursor:pointer;min-height:44px;border-radius:12px;border:0}
 button:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .note{font-size:13px;color:var(--mut)}
-.err{color:#d93a1a;font-size:14px;margin:10px 0 0}
+.err{color:#ff7b7b;font-size:14px;margin:10px 0 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-header{background:var(--br);color:#f6ebe0}
+header{background:var(--br);color:#f2f2f3}
 header .wrap{display:flex;align-items:center;gap:12px;padding-block:14px;flex-wrap:wrap}
 header h1{font-size:22px;line-height:1.05;margin:0;font-weight:800;flex:1}
 header h1 span{color:var(--ac)}
 nav{display:flex;gap:6px;background:#ffffff14;padding:4px;border-radius:14px}
-nav a{color:#f6ebe0;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:500;min-height:44px;display:flex;align-items:center}
-nav a.on{background:var(--ac);color:#fff}
-.hero{background:var(--br);color:#f6ebe0;padding:8px 0 26px}
+nav a{color:#f2f2f3;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:500;min-height:44px;display:flex;align-items:center}
+nav a.on{background:var(--ac);color:var(--on-ac)}
+.hero{background:var(--br);border-bottom:1px solid var(--line);color:#f2f2f3;padding:8px 0 26px}
 .hero h2{font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800}
-.hero p{margin:0;color:#d9c3b0}
+.hero p{margin:0;color:#a6a6ab}
 
 /* ลูกค้า */
 .shop{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;padding-block:24px}
@@ -33,7 +33,7 @@ nav a.on{background:var(--ac);color:#fff}
 .item b{font-size:17px;line-height:1.25}
 .item small{color:var(--mut);font-size:13px;line-height:1.35}
 .item .pr{display:flex;justify-content:space-between;align-items:center;margin-top:auto;font-weight:700}
-.item .plus{background:var(--ac);color:#fff;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px}
+.item .plus{background:var(--ac);color:var(--on-ac);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px}
 .cart{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;align-self:start;position:sticky;top:12px}
 @media(max-width:880px){.cart{position:static}}
 .cart h3{margin:0 0 10px;font-size:20px}
@@ -47,7 +47,7 @@ nav a.on{background:var(--ac);color:#fff}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 10px}
 .seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.go{width:100%;background:var(--ac);color:#fff;font-weight:700;font-size:17px;margin-top:14px}
+.go{width:100%;background:var(--ac);color:var(--on-ac);font-weight:700;font-size:17px;margin-top:14px}
 .go:disabled{opacity:.45;cursor:not-allowed}
 .empty{color:var(--mut);padding:18px 0}
 
@@ -81,10 +81,10 @@ nav a.on{background:var(--ac);color:#fff}
 .kb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding-block:24px}
 @media(max-width:780px){.kb{grid-template-columns:minmax(0,1fr)}}
 .col h3{margin:0 0 10px;font-size:18px;display:flex;justify-content:space-between}
-.col h3 em{font-style:normal;background:var(--ac);color:#fff;border-radius:99px;padding:0 10px;font-size:14px}
+.col h3 em{font-style:normal;background:var(--ac);color:var(--on-ac);border-radius:99px;padding:0 10px;font-size:14px}
 .tkt{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ac);border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .tkt.new{animation:flash 1.2s 3}
-@keyframes flash{50%{background:#ff6f2c33}}
+@keyframes flash{50%{background:#ffffff26}}
 .tkt .hd{display:flex;justify-content:space-between;font-weight:700}
 .tkt ul{margin:6px 0;padding-left:18px;font-size:14px}
 .tkt small{color:var(--mut);font-size:13px}
@@ -107,7 +107,7 @@ nav a.on{background:var(--ac);color:#fff}
 .fee[hidden]{display:none}
 .fee{display:flex;justify-content:space-between;color:var(--mut);font-size:15px;margin-top:14px}
 .fee + .tot{margin-top:4px}
-.badge{display:inline-block;background:var(--ac);color:#fff;border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;vertical-align:middle}
+.badge{display:inline-block;background:var(--ac);color:var(--on-ac);border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;vertical-align:middle}
 .kb.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:1000px){.kb.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.kb.k4{grid-template-columns:minmax(0,1fr)}}
@@ -116,21 +116,21 @@ nav a.on{background:var(--ac);color:#fff}
 .job{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ac);border-radius:16px;padding:14px 16px}
 .job .hd{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:18px}
 .job .addr{font-size:17px;margin:8px 0;line-height:1.45}
-.job .cod{background:#ff6f2c22;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0}
+.job .cod{background:#ffffff14;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0}
 .job .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .job .acts a,.job .acts button{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;text-decoration:none;font-weight:600;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
-.job .acts .main{grid-column:1/-1;background:var(--ac);color:#fff;border:0;font-size:17px}
+.job .acts .main{grid-column:1/-1;background:var(--ac);color:var(--on-ac);border:0;font-size:17px}
 .tabs{display:flex;gap:8px;padding-top:18px}
 .tabs button{flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .tabs button.on{background:var(--ink);color:var(--bg)}
 
 /* เดลิเวอรี่บนการ์ดบาริสต้า */
 .tkt .addr{font-size:15px;margin:6px 0 2px;line-height:1.4}
-.tkt .cod{background:#ff6f2c22;border-radius:8px;padding:6px 10px;font-weight:700;font-size:14px;margin:6px 0}
+.tkt .cod{background:#ffffff14;border-radius:8px;padding:6px 10px;font-weight:700;font-size:14px;margin:6px 0}
 .tkt .links{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .tkt .links a,.tkt .links button{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 
 /* แผนที่ปักหมุด */
 .dmap{height:260px;border-radius:12px;border:1px solid var(--line);margin-top:4px;z-index:0}
 .dkm{font-weight:600;color:var(--ink)}
-.dkm.bad{color:#d93a1a}
+.dkm.bad{color:#ff7b7b}

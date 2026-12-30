@@ -323,7 +323,7 @@ app.get('/api/orders/:token/qr', async (req, res) => {
   const o = getOrder('token', req.params.token);
   if (!o) return res.status(404).end();
   const payload = `MOCKPAY|LITTLE-ROAST|${o.queue_no}|${o.total.toFixed(2)}THB|${o.token}`;
-  const png = await QRCode.toBuffer(payload, { width: 280, margin: 1, color: { dark: '#2a1810', light: '#ffffff' } });
+  const png = await QRCode.toBuffer(payload, { width: 280, margin: 1, color: { dark: '#111113', light: '#ffffff' } });
   res.type('png').send(png);
 });
 
@@ -409,18 +409,18 @@ function orderFlex(o) {
     altText: `${o.queue_no} · ${o.customer_name} · ฿${o.total} · ${STATUS_TH[o.status]}`,
     contents: {
       type: 'bubble', size: 'kilo',
-      header: { type: 'box', layout: 'vertical', backgroundColor: '#2a1810', paddingAll: '14px', contents: [
+      header: { type: 'box', layout: 'vertical', backgroundColor: '#111113', paddingAll: '14px', contents: [
         t(`${o.queue_no} · ${o.customer_name}`, { color: '#ffffff', weight: 'bold', size: 'lg' }),
-        t(`${TYPE_TH[o.order_type]} · ${PAY_TH[o.payment_method]} · ฿${o.total}${o.paid ? ' · จ่ายแล้ว' : ''}`, { color: '#ffb48a', size: 'sm' }),
+        t(`${TYPE_TH[o.order_type]} · ${PAY_TH[o.payment_method]} · ฿${o.total}${o.paid ? ' · จ่ายแล้ว' : ''}`, { color: '#b4b4ba', size: 'sm' }),
       ] },
       body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
         ...o.items.map(i => t(`${i.qty}× ${i.name}${i.options_text ? '\n' + i.options_text : ''}`, { size: 'sm' })),
         ...(o.note ? [t('หมายเหตุ: ' + o.note, { size: 'xs', color: '#888888' })] : []),
         ...(o.order_type === 'delivery' ? [t(`ส่ง: ${o.distance_km ?? '-'} กม. · ${o.address} · ${o.phone}`, { size: 'xs', color: '#888888' })] : []),
-        t('สถานะ: ' + STATUS_TH[o.status], { size: 'sm', weight: 'bold', color: o.status === 'ready' ? '#ff6f2c' : '#555555' }),
+        t('สถานะ: ' + STATUS_TH[o.status], { size: 'sm', weight: 'bold', color: o.status === 'ready' ? '#3a3a40' : '#555555' }),
       ] },
       ...(next ? { footer: { type: 'box', layout: 'vertical', contents: [{
-        type: 'button', style: 'primary', color: '#ff6f2c', height: 'md',
+        type: 'button', style: 'primary', color: '#3a3a40', height: 'md',
         action: { type: 'postback', label: next[1], data: `id=${o.id}&to=${next[0]}`, displayText: `${o.queue_no}: ${next[1]}` },
       }] } } : {}),
     },

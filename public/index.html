@@ -78,8 +78,8 @@ const textOf = (m, sel) => m.groups.map(g => OPTS.find(o => o.id === sel[g])?.na
 
 function cup(m) {
   const c = COL[m.category] || '#6b3a1f';
-  if (!m.is_drink) return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#f6e3c6"/><ellipse cx="80" cy="88" rx="56" ry="9" fill="#0001"/><path d="M30 78q50-70 100 0q-50-14-100 0z" fill="${c}"/></svg>`;
-  return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#f3e6d8"/><ellipse cx="80" cy="96" rx="44" ry="7" fill="#0001"/><path d="M50 40h60l-6 52H56z" fill="#fff" stroke="#d4bfae"/><path d="M110 50q16 0 14 14t-16 12" fill="none" stroke="#d4bfae" stroke-width="5"/><ellipse cx="80" cy="42" rx="29" ry="6" fill="${m.has_milk ? '#f2e2cf' : c}"/>${m.has_milk ? `<path d="M72 42q8-6 16 0q-8 5-16 0" fill="${c}"/>` : ''}<path d="M68 30q4-8 0-14M82 28q4-8 0-14M94 30q4-8 0-14" stroke="#b89c88" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
+  if (!m.is_drink) return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#2a2a2e"/><ellipse cx="80" cy="88" rx="56" ry="9" fill="#0001"/><path d="M30 78q50-70 100 0q-50-14-100 0z" fill="${c}"/></svg>`;
+  return `<svg viewBox="0 0 160 110" aria-hidden="true"><rect width="160" height="110" fill="#2a2a2e"/><ellipse cx="80" cy="96" rx="44" ry="7" fill="#0001"/><path d="M50 40h60l-6 52H56z" fill="#e8e8ea" stroke="#55555c"/><path d="M110 50q16 0 14 14t-16 12" fill="none" stroke="#55555c" stroke-width="5"/><ellipse cx="80" cy="42" rx="29" ry="6" fill="${m.has_milk ? '#f2e2cf' : c}"/>${m.has_milk ? `<path d="M72 42q8-6 16 0q-8 5-16 0" fill="${c}"/>` : ''}<path d="M68 30q4-8 0-14M82 28q4-8 0-14M94 30q4-8 0-14" stroke="#77777e" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
 }
 
 async function loadMenu() {
@@ -265,8 +265,8 @@ function ensureMap() {
   const shop = [DLV.shop.lat, DLV.shop.lng];
   map = L.map('dmap', { scrollWheelZoom: false }).setView(geo ? [geo.lat, geo.lng] : shop, 14);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-  L.circle(shop, { radius: DLV.max_km / DLV.road_factor * 1000, color: '#ff6f2c', weight: 1, dashArray: '6 6', fillOpacity: .04 }).addTo(map);
-  L.circleMarker(shop, { radius: 9, color: '#fff', weight: 3, fillColor: '#2a1810', fillOpacity: 1 }).addTo(map).bindTooltip('ร้าน', { permanent: true, direction: 'top', offset: [0, -8] });
+  L.circle(shop, { radius: DLV.max_km / DLV.road_factor * 1000, color: '#e8e8ea', weight: 1, dashArray: '6 6', fillOpacity: .04 }).addTo(map);
+  L.circleMarker(shop, { radius: 9, color: '#fff', weight: 3, fillColor: '#111113', fillOpacity: 1 }).addTo(map).bindTooltip('ร้าน', { permanent: true, direction: 'top', offset: [0, -8] });
   map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
   if (geo) setPin(geo.lat, geo.lng);
   setTimeout(() => map.invalidateSize(), 50);

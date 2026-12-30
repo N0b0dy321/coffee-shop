@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2a1810">
+<meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="บาริสต้า">
@@ -91,7 +91,7 @@ function render() {
     return `<div class="col"><h3>${label} <em>${list.length}</em></h3>${list.map(o => `
       <div class="tkt ${fresh.has(o.id) ? 'new' : ''}">
         <div class="hd"><span>${esc(o.queue_no)} · ${esc(o.customer_name)}</span><span>${esc(o.created_at.slice(11, 16))}</span></div>
-        ${o.kind === 'bean' ? `<div><span class="badge" style="background:#8a5a2b">เมล็ดกาแฟ</span></div>` : ''}
+        ${o.kind === 'bean' ? `<div><span class="badge" style="background:#55555c;color:#f2f2f3">เมล็ดกาแฟ</span></div>` : ''}
         ${isS(o) ? `<div><span class="badge">ส่งพัสดุ</span></div>
         <div class="addr">${esc(o.address)} ${esc(o.postcode)}<br><small>โทร ${esc(o.phone)}</small></div>
         ${o.tracking_no ? `<small>เลขพัสดุ: <b>${esc(o.tracking_no)}</b></small>` : ''}
